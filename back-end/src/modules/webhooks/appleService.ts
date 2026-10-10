@@ -99,32 +99,41 @@ async function applyTransaction(client: DbClient, notification: VerifiedNotifica
      WHERE app_id = $1 AND store_product_id IS NULL AND name = $2`,
     [appId, tx.productId]
   );
-  const productId = await id(
+  const product = (await client.query(
     `INSERT INTO products (name, app_id, type, price, currency, store_product_id)
      VALUES ($1, $2, $3, $4, $5, $1)
      ON CONFLICT (app_id, store_product_id) DO UPDATE SET updated_at = NOW()
-     RETURNING id`,
+     RETURNING id, price, currency`,
     [tx.productId, appId, PRODUCT_TYPES[tx.type ?? ''] ?? 'non_consumable', amount, currency]
-  );
+  )).rows[0];
+  const productId = product.id;
+
+  // What the sale counts for in the revenue figures: the product's price as
+  // it is now, which a product first seen here takes from this sale. A free
+  // one (a trial) counts for nothing.
+  const normalized = amount === 0 ? 0 : Number(product.price);
 
   // The charge. A transaction ID is recorded once however many notifications
   // mention it, and a purchase shared through Family Sharing is no charge.
   if (tx.inAppOwnershipType !== 'FAMILY_SHARED') {
     await client.query(
-      `INSERT INTO transactions (app_id, customer_id, product_id, store_transaction_id, type, amount, currency, environment, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO transactions (app_id, customer_id, product_id, store_transaction_id, type, amount, currency, normalized_amount, environment, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (store_transaction_id) DO NOTHING`,
-      [appId, customerId, productId, tx.transactionId, isSubscription ? 'subscription' : 'one_time', amount, currency, environment, timestamp(tx.purchaseDate) ?? new Date().toISOString()]
+      [appId, customerId, productId, tx.transactionId, isSubscription ? 'subscription' : 'one_time', amount, currency, normalized, environment, timestamp(tx.purchaseDate) ?? new Date().toISOString()]
     );
   }
 
   const refundId = `refund:${tx.transactionId}`;
   if (notificationType === 'REFUND') {
+    // A refund takes back what its sale counted for, whatever the product
+    // costs by now
     await client.query(
-      `INSERT INTO transactions (app_id, customer_id, product_id, store_transaction_id, type, amount, currency, environment, created_at)
-       VALUES ($1, $2, $3, $4, 'refund', $5, $6, $7, $8)
+      `INSERT INTO transactions (app_id, customer_id, product_id, store_transaction_id, type, amount, currency, normalized_amount, environment, created_at)
+       VALUES ($1, $2, $3, $4, 'refund', $5, $6,
+          COALESCE((SELECT normalized_amount FROM transactions WHERE store_transaction_id = $9), $10::numeric), $7, $8)
        ON CONFLICT (store_transaction_id) DO NOTHING`,
-      [appId, customerId, productId, refundId, amount, currency, environment, timestamp(tx.revocationDate ?? notification.signedDate) ?? new Date().toISOString()]
+      [appId, customerId, productId, refundId, amount, currency, environment, timestamp(tx.revocationDate ?? notification.signedDate) ?? new Date().toISOString(), tx.transactionId, normalized]
     );
   } else if (notificationType === 'REFUND_REVERSED') {
     await client.query('DELETE FROM transactions WHERE store_transaction_id = $1', [refundId]);
@@ -153,13 +162,15 @@ async function applyTransaction(client: DbClient, notification: VerifiedNotifica
     await client.query(
       `INSERT INTO subscriptions (
           app_id, customer_id, product_id, status, interval, amount, change_type,
-          store_original_transaction_id, will_renew, expires_at, environment, created_at, updated_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          store_original_transaction_id, will_renew, expires_at, environment, created_at, updated_at,
+          normalized_amount
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $15)
        ON CONFLICT (store_original_transaction_id) DO UPDATE SET
           product_id = EXCLUDED.product_id,
           status = COALESCE($14::varchar, subscriptions.status),
           interval = EXCLUDED.interval,
           amount = EXCLUDED.amount,
+          normalized_amount = EXCLUDED.normalized_amount,
           change_type = COALESCE(EXCLUDED.change_type, subscriptions.change_type),
           will_renew = COALESCE(EXCLUDED.will_renew, subscriptions.will_renew),
           expires_at = COALESCE(EXCLUDED.expires_at, subscriptions.expires_at),
@@ -178,6 +189,7 @@ async function applyTransaction(client: DbClient, notification: VerifiedNotifica
         timestamp(tx.originalPurchaseDate ?? tx.purchaseDate) ?? new Date().toISOString(),
         timestamp(notification.signedDate) ?? new Date().toISOString(),
         status,
+        normalized,
       ]
     );
   }

@@ -78,6 +78,7 @@ describe('Apple notification processing', () => {
     const sales = await rows(`SELECT * FROM transactions WHERE store_transaction_id = '1001'`);
     expect(sales).toHaveLength(1);
     expect(Number(sales[0].amount)).toBe(2.99);
+    expect(Number(sales[0].normalized_amount)).toBe(2.99);
     expect(sales[0].type).toBe('subscription');
 
     const sub = await subscription('1001');
@@ -151,6 +152,71 @@ describe('Apple notification processing', () => {
     expect(sales[0].type).toBe('one_time');
     expect(Number(sales[0].amount)).toBe(39.99);
     expect(await subscription('4001')).toBeUndefined();
+  });
+
+  it('counts a sale as the price set on its product, whatever was charged', async () => {
+    // The product was first sold at 2.99 USD
+    const tx = transaction({ transactionId: '6001', originalTransactionId: '6001', price: 3490, currency: 'EUR' });
+    await send('SUBSCRIBED', tx, { subtype: 'INITIAL_BUY' });
+
+    const sale = (await rows(`SELECT * FROM transactions WHERE store_transaction_id = '6001'`))[0];
+    expect(Number(sale.amount)).toBe(3.49);
+    expect(sale.currency).toBe('EUR');
+    expect(Number(sale.normalized_amount)).toBe(2.99);
+    expect(Number((await subscription('6001')).normalized_amount)).toBe(2.99);
+
+    // A free trial counts for nothing
+    await send('SUBSCRIBED', transaction({ transactionId: '6002', originalTransactionId: '6002', price: 0 }));
+    expect(Number((await rows(`SELECT * FROM transactions WHERE store_transaction_id = '6002'`))[0].normalized_amount)).toBe(0);
+  });
+
+  it('applies an edited price to the sales since a date, when asked to', async () => {
+    const { getRevenueMetrics } = await import('../../../src/database/models/analytics');
+    const { updateProduct } = await import('../../../src/database/models/product');
+    const revenue = async () =>
+      (await getRevenueMetrics({ startDate: new Date(NOW - 30 * DAY).toISOString(), endDate: new Date(NOW + DAY).toISOString() }))
+        .reduce((sum, day) => sum + day.netRevenue, 0);
+
+    // First seen in yen, so that is the price the product gets
+    const before = await revenue();
+    const purchase = (transactionId: string, daysAgo: number) =>
+      transaction({
+        transactionId,
+        originalTransactionId: transactionId,
+        productId: 'com.example.app.pro.yen',
+        type: 'Non-Consumable',
+        price: 500000,
+        currency: 'JPY',
+        purchaseDate: NOW - daysAgo * DAY,
+        expiresDate: undefined,
+      });
+    await send('ONE_TIME_CHARGE', purchase('7001', 8));
+    await send('ONE_TIME_CHARGE', purchase('7002', 2));
+    const counted = async (id: string) =>
+      Number((await rows('SELECT * FROM transactions WHERE store_transaction_id = $1', [id]))[0].normalized_amount);
+    expect(await counted('7001')).toBe(500);
+
+    // Without a date only sales still to come take the new price
+    const product = String((await rows(`SELECT id FROM products WHERE store_product_id = 'com.example.app.pro.yen'`))[0].id);
+    await updateProduct(product, { price: 3.99, currency: 'USD' });
+    expect(await counted('7002')).toBe(500);
+    await send('ONE_TIME_CHARGE', purchase('7003', 0));
+    expect(await counted('7003')).toBe(3.99);
+
+    await updateProduct(product, { price: 4.99 }, new Date(NOW - 5 * DAY));
+    expect(await counted('7001')).toBe(500);
+    expect(await counted('7002')).toBe(4.99);
+    expect(await counted('7003')).toBe(4.99);
+    expect(await revenue()).toBeCloseTo(before + 500 + 4.99 + 4.99);
+
+    // A refund takes back what its sale counted for
+    await updateProduct(product, { price: 6.99 });
+    await send('REFUND', { ...purchase('7002', 2), revocationDate: NOW }, { signedDate: NOW + 1000 });
+    expect(await counted('refund:7002')).toBe(4.99);
+    await updateProduct(product, { price: 5.99 }, new Date(0));
+    expect(await counted('7001')).toBe(5.99);
+    expect(await counted('refund:7002')).toBe(5.99);
+    expect(await revenue()).toBeCloseTo(before + 5.99 + 5.99);
   });
 
   it('accepts a TEST notification, which has no transaction', async () => {

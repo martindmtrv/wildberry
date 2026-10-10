@@ -107,6 +107,13 @@ class ApiClient {
     });
   }
 
+  async updateProduct(id: string, data: { price?: number; currency?: string; backfillFrom?: string }) {
+    return this.fetch(`/products/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
   // Entitlements endpoints
   async getEntitlements(params?: { page?: number; limit?: number; appId?: string }) {
     const query = params ? new URLSearchParams(params as any).toString() : '';

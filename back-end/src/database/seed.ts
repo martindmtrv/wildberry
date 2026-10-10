@@ -105,8 +105,8 @@ export async function seedDemoData() {
             const productId = productIds[planIndex];
             const charge = (type: string, at: Date) =>
                 query(
-                    `INSERT INTO transactions (app_id, customer_id, product_id, store_transaction_id, type, amount, created_at)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                    `INSERT INTO transactions (app_id, customer_id, product_id, store_transaction_id, type, amount, normalized_amount, created_at)
+                     VALUES ($1, $2, $3, $4, $5, $6, $6, $7)`,
                     [appId, customerId, productId, `demo-${crypto.randomUUID()}`, type, plan.price, at]
                 );
 
@@ -125,8 +125,8 @@ export async function seedDemoData() {
             }
             const roll = random();
             await query(
-                `INSERT INTO subscriptions (app_id, customer_id, product_id, status, interval, amount, change_type, created_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+                `INSERT INTO subscriptions (app_id, customer_id, product_id, status, interval, amount, normalized_amount, change_type, created_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8)`,
                 [
                     appId, customerId, productId,
                     churned ? (roll < 0.2 ? 'recovered' : 'churned') : 'active',

@@ -47,7 +47,7 @@ export async function getOverviewStats(params: DateRangeQuery): Promise<Overview
 
     // Get total revenue
     const revenueResult = await query(
-        `SELECT COALESCE(SUM(amount), 0) as total_revenue
+        `SELECT COALESCE(SUM(normalized_amount), 0) as total_revenue
          FROM transactions
          WHERE ${whereClause}`,
         queryParams
@@ -74,7 +74,7 @@ export async function getOverviewStats(params: DateRangeQuery): Promise<Overview
     // Get MRR and ARR
     const recurringResult = await query(
         `SELECT 
-            COALESCE(SUM(CASE WHEN interval = 'month' THEN amount ELSE amount/12 END), 0) as mrr
+            COALESCE(SUM(CASE WHEN interval = 'month' THEN normalized_amount ELSE normalized_amount/12 END), 0) as mrr
          FROM subscriptions
          WHERE status = 'active' AND ${whereClause}`,
         queryParams
@@ -112,11 +112,11 @@ export async function getRevenueMetrics(params: AnalyticsQuery): Promise<Revenue
     const result = await query(
         `SELECT 
             ${timeGroup} as date,
-            COALESCE(SUM(amount), 0) as revenue,
+            COALESCE(SUM(normalized_amount), 0) as revenue,
             COUNT(DISTINCT CASE WHEN type = 'subscription' THEN id END) as subscriptions,
-            COALESCE(SUM(CASE WHEN type = 'one_time' THEN amount ELSE 0 END), 0) as one_time_revenue,
-            COALESCE(SUM(CASE WHEN type = 'refund' THEN amount ELSE 0 END), 0) as refunds,
-            COALESCE(SUM(CASE WHEN type != 'refund' THEN amount ELSE -amount END), 0) as net_revenue
+            COALESCE(SUM(CASE WHEN type = 'one_time' THEN normalized_amount ELSE 0 END), 0) as one_time_revenue,
+            COALESCE(SUM(CASE WHEN type = 'refund' THEN normalized_amount ELSE 0 END), 0) as refunds,
+            COALESCE(SUM(CASE WHEN type != 'refund' THEN normalized_amount ELSE -normalized_amount END), 0) as net_revenue
          FROM transactions
          WHERE ${whereClause}
          GROUP BY ${timeGroup}
@@ -149,13 +149,16 @@ export interface RecentSale {
 
 /**
  * The figures the dashboard's cards and revenue chart show: net revenue per
- * day in the range, and subscription and app counts.
+ * day in the range, counting each sale as its product's price, and
+ * subscription and app counts.
  */
 export async function getDashboardSummary(params: DateRangeQuery): Promise<DashboardSummary> {
     const revenue = await getRevenueMetrics(params);
 
+    // Revenue is in the currency the products are priced in
     const currencyResult = await query(
-        `SELECT currency FROM transactions GROUP BY currency ORDER BY COUNT(*) DESC LIMIT 1`
+        `SELECT p.currency FROM transactions t JOIN products p ON p.id = t.product_id
+         GROUP BY p.currency ORDER BY COUNT(*) DESC LIMIT 1`
     );
     const subscriptionResult = await query(
         `SELECT
@@ -236,9 +239,9 @@ export async function getSubscriptionMetrics(params: DateRangeQuery): Promise<Su
                 COUNT(DISTINCT CASE WHEN status = 'recovered' THEN customer_id END) as recovered,
                 COUNT(DISTINCT CASE WHEN change_type = 'upgrade' THEN id END) as upgrades,
                 COUNT(DISTINCT CASE WHEN change_type = 'downgrade' THEN id END) as downgrades,
-                COALESCE(AVG(amount), 0) as average_revenue,
+                COALESCE(AVG(normalized_amount), 0) as average_revenue,
                 COALESCE(
-                    SUM(amount) / NULLIF(COUNT(DISTINCT customer_id), 0),
+                    SUM(normalized_amount) / NULLIF(COUNT(DISTINCT customer_id), 0),
                     0
                 ) as lifetime_value
             FROM subscriptions

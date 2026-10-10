@@ -38,6 +38,10 @@ export default function ProductsPage() {
     description: '',
   });
 
+  // The product whose price is being edited, and the edited values
+  const [editing, setEditing] = useState<Product | null>(null);
+  const [editData, setEditData] = useState({ price: '', currency: '', backfill: false, backfillFrom: '' });
+
   const fetchProducts = async () => {
     try {
       setIsLoading(true);
@@ -121,6 +125,40 @@ export default function ProductsPage() {
         variant: 'destructive',
         title: 'Error',
         description: 'Failed to create product',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const startEditing = (product: Product) => {
+    setEditing(product);
+    setEditData({ price: String(product.price), currency: product.currency, backfill: false, backfillFrom: '' });
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+
+    try {
+      setIsSubmitting(true);
+      await apiClient.updateProduct(editing.id, {
+        price: parseFloat(editData.price),
+        currency: editData.currency.trim().toUpperCase(),
+        // No date means every sale there is
+        backfillFrom: editData.backfill ? new Date(editData.backfillFrom || 0).toISOString() : undefined,
+      });
+      toast({
+        title: 'Success',
+        description: 'Price updated',
+      });
+      setEditing(null);
+      fetchProducts();
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Failed to update price',
       });
     } finally {
       setIsSubmitting(false);
@@ -269,6 +307,78 @@ export default function ProductsPage() {
         </Dialog>
       </div>
 
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Edit price</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleEditSubmit} className="space-y-4 pt-4">
+            <p className="text-sm text-muted-foreground">
+              {editing?.name}. Every sale counts as this price in the revenue figures, whatever was charged and in
+              which currency, so keep it the same as in App Store Connect.
+            </p>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-price">Price</Label>
+                <Input
+                  id="edit-price"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={editData.price}
+                  onChange={(e) => setEditData((prev) => ({ ...prev, price: e.target.value }))}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-currency">Currency</Label>
+                <Input
+                  id="edit-currency"
+                  placeholder="USD"
+                  pattern="[A-Za-z]{3}"
+                  maxLength={3}
+                  value={editData.currency}
+                  onChange={(e) => setEditData((prev) => ({ ...prev, currency: e.target.value }))}
+                  required
+                />
+              </div>
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={editData.backfill}
+                onChange={(e) => setEditData((prev) => ({ ...prev, backfill: e.target.checked }))}
+              />
+              <span>
+                Also apply to sales already recorded
+                <span className="block text-muted-foreground">Otherwise only new sales take this price.</span>
+              </span>
+            </label>
+            {editData.backfill && (
+              <div className="space-y-2">
+                <Label htmlFor="edit-backfill-from">Sales since</Label>
+                <Input
+                  id="edit-backfill-from"
+                  type="date"
+                  value={editData.backfillFrom}
+                  onChange={(e) => setEditData((prev) => ({ ...prev, backfillFrom: e.target.value }))}
+                />
+                <p className="text-sm text-muted-foreground">Leave empty for every sale.</p>
+              </div>
+            )}
+            <div className="flex justify-end space-x-2 pt-4">
+              <Button type="button" variant="outline" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? 'Saving...' : 'Save'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <div className="rounded-md border">
         <Table>
           <TableHeader>
@@ -278,18 +388,19 @@ export default function ProductsPage() {
               <TableHead>Price</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Created At</TableHead>
+              <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center">
+                <TableCell colSpan={6} className="text-center">
                   Loading...
                 </TableCell>
               </TableRow>
             ) : products.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center">
+                <TableCell colSpan={6} className="text-center">
                   No products found. Create your first product to get started.
                 </TableCell>
               </TableRow>
@@ -310,6 +421,11 @@ export default function ProductsPage() {
                     </Badge>
                   </TableCell>
                   <TableCell>{new Date(product.createdAt).toLocaleDateString()}</TableCell>
+                  <TableCell className="text-right">
+                    <Button variant="outline" size="sm" onClick={() => startEditing(product)}>
+                      Edit price
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))
             )}

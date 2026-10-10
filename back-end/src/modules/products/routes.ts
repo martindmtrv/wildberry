@@ -122,7 +122,19 @@ router.put('/:id',
     }),
     async (req, res) => {
         try {
-            const product = await updateProduct(req.params.id, req.body);
+            // backfillFrom: also apply the new price to sales since that time
+            const { backfillFrom, ...changes } = req.body;
+            const from = backfillFrom ? new Date(backfillFrom) : undefined;
+            if (from && isNaN(from.getTime())) {
+                return res.status(400).json({
+                    success: false,
+                    error: {
+                        code: 'VALIDATION_ERROR',
+                        message: 'backfillFrom is not a date'
+                    }
+                });
+            }
+            const product = await updateProduct(req.params.id, changes, from);
             
             if (!product) {
                 return res.status(404).json({

@@ -68,7 +68,12 @@ export async function listProducts(params: PaginationQuery & { appId?: string } 
     };
 }
 
-export async function updateProduct(id: string, product: Partial<Product>): Promise<Product | null> {
+/**
+ * @param backfillFrom Also counts the sales and subscriptions of the product
+ * made since this time as its new price. Without it only sales still to
+ * come do.
+ */
+export async function updateProduct(id: string, product: Partial<Product>, backfillFrom?: Date): Promise<Product | null> {
     const updateFields: string[] = [];
     const queryParams: any[] = [id];
     let paramCount = 2;
@@ -80,6 +85,10 @@ export async function updateProduct(id: string, product: Partial<Product>): Prom
     if (product.price !== undefined) {
         updateFields.push(`price = $${paramCount++}`);
         queryParams.push(product.price);
+    }
+    if (product.currency) {
+        updateFields.push(`currency = $${paramCount++}`);
+        queryParams.push(product.currency);
     }
     if (product.description !== undefined) {
         updateFields.push(`description = $${paramCount++}`);
@@ -103,6 +112,29 @@ export async function updateProduct(id: string, product: Partial<Product>): Prom
          RETURNING *`,
         queryParams
     );
+
+    if (backfillFrom) {
+        const from = backfillFrom.toISOString();
+        await query(
+            `UPDATE transactions t SET normalized_amount = CASE WHEN t.amount = 0 THEN 0 ELSE p.price END
+             FROM products p
+             WHERE p.id = t.product_id AND p.id = $1 AND t.type != 'refund' AND t.created_at >= $2`,
+            [id, from]
+        );
+        // A refund takes back what its sale counts for, whenever it was made
+        await query(
+            `UPDATE transactions r SET normalized_amount = s.normalized_amount
+             FROM transactions s
+             WHERE r.product_id = $1 AND r.type = 'refund' AND r.store_transaction_id = 'refund:' || s.store_transaction_id`,
+            [id]
+        );
+        await query(
+            `UPDATE subscriptions s SET normalized_amount = CASE WHEN s.amount = 0 THEN 0 ELSE p.price END
+             FROM products p
+             WHERE p.id = s.product_id AND p.id = $1 AND s.created_at >= $2`,
+            [id, from]
+        );
+    }
 
     return getRows(result).length > 0 ? mapProductFromDb(getRow(result)) : null;
 }
