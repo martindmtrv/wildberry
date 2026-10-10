@@ -1,6 +1,5 @@
 import axios from 'axios';
 import { generateAppleJWT } from '../utils/appleAuth';
-import { verifyJWS } from '../utils/jwsVerify';
 import { VERIFICATION_RESULT } from 'wildberry-types';
 import { CustomerInfo } from '../types/wildberry.types';
 import { appleConfig } from '../config';
@@ -28,11 +27,6 @@ export async function getSubscriptionStatuses(originalTransactionId: string): Pr
       }
     );
     
-    // Apple returns data in signedPayload format
-    if (response.data.signedPayload) {
-      return verifyJWS(response.data.signedPayload);
-    }
-    
     return response.data;
   } catch (error: any) {
     console.error('Error fetching subscription statuses:', error.response?.data || error.message);
@@ -55,11 +49,6 @@ export async function getTransactionHistory(originalTransactionId: string): Prom
       }
     );
     
-    // Apple returns data in signedPayload format
-    if (response.data.signedPayload) {
-      return verifyJWS(response.data.signedPayload);
-    }
-    
     return response.data;
   } catch (error: any) {
     console.error('Error fetching transaction history:', error.response?.data || error.message);
@@ -81,11 +70,6 @@ export async function getOrderLookup(orderId: string): Promise<any> {
         headers: { Authorization: `Bearer ${token}` },
       }
     );
-    
-    // Apple returns data in signedPayload format
-    if (response.data.signedPayload) {
-      return verifyJWS(response.data.signedPayload);
-    }
     
     return response.data;
   } catch (error: any) {

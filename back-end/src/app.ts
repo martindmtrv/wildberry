@@ -29,8 +29,16 @@ const apiLimiter = rateLimit({
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 5,
+  // Only failed attempts count. The dashboard reaches this API through its
+  // own server, so every user shares one address: counting successful
+  // logins too locked everyone out after five sign-ins.
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
+  message: {
+    success: false,
+    error: { code: 'RATE_LIMITED', message: 'Too many failed attempts. Try again later.' },
+  },
 });
 
 app.use(express.json({ limit: "10mb" }));

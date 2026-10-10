@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { authenticateJWT, requirePermission } from '../../middleware/auth.middleware';
 import { 
-    getOverviewStats, 
+    getOverviewStats,
+    getDashboardSummary,
+    getRecentSales,
     getRevenueMetrics, 
     getSubscriptionMetrics 
 } from '../../database/models/analytics';
@@ -27,15 +29,17 @@ router.get('/overview',
                 });
             }
 
-            const stats = await getOverviewStats({
+            const range = {
                 startDate: startDate as string,
                 endDate: endDate as string,
                 appId: appId as string
-            });
+            };
+            const stats = await getOverviewStats(range);
+            const summary = await getDashboardSummary(range);
 
             const response: ApiResponse = {
                 success: true,
-                data: stats
+                data: { ...stats, ...summary }
             };
 
             res.json(response);
@@ -46,6 +50,33 @@ router.get('/overview',
                 error: {
                     code: 'SERVER_ERROR',
                     message: 'Failed to get overview stats'
+                }
+            });
+        }
+    }
+);
+
+// Get Recent Sales
+router.get('/recent-sales',
+    authenticateJWT,
+    requirePermission('read:analytics'),
+    async (req, res) => {
+        try {
+            const limit = Math.min(parseInt(req.query.limit as string) || 5, 100);
+
+            const response: ApiResponse = {
+                success: true,
+                data: await getRecentSales(limit)
+            };
+
+            res.json(response);
+        } catch (error) {
+            console.error('Error getting recent sales:', error);
+            res.status(500).json({
+                success: false,
+                error: {
+                    code: 'SERVER_ERROR',
+                    message: 'Failed to get recent sales'
                 }
             });
         }

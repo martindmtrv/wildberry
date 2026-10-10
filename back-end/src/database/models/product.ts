@@ -15,7 +15,7 @@ export async function createProduct(product: Omit<Product, 'id' | 'createdAt' | 
             product.currency,
             product.trialPeriod,
             product.description,
-            product.status
+            product.status ?? 'active'
         ]
     );
     return mapProductFromDb(getRow(result));

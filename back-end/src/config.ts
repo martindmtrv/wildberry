@@ -1,6 +1,5 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
-import { parse } from 'pg-connection-string';
 
 dotenv.config();
 
@@ -10,54 +9,41 @@ const envSchema = z.object({
     .default('development'),
   PORT: z.string().default('3000'),
   TZ: z.string().default('UTC'),
-  DB_NAME: z.string().optional(),
-  DB_HOST: z.string().optional(),
-  DB_PORT: z.string().default('5432'),
-  DB_USER: z.string().optional(),
-  DB_USER_PWD: z.string().optional(),
-  DB_MIN_POOL_SIZE: z.string().default('5'),
-  DB_MAX_POOL_SIZE: z.string().default('10'),
+  DATABASE_URL: z.string().optional(),
+  DATABASE_SSL: z.enum(['true', 'false']).optional(),
+  PGLITE_DATA_DIR: z.string().optional(),
   CORS_URL: z.string().default('http://localhost:3000'),
   ACCESS_TOKEN_VALIDITY_SEC: z.string().default('3600'),
   REFRESH_TOKEN_VALIDITY_SEC: z.string().default('86400'),
   TOKEN_ISSUER: z.string().default('your-issuer'),
   TOKEN_AUDIENCE: z.string().default('your-audience'),
   LOG_DIR: z.string().default('../logs'),
-  DATABASE_URL: z.string().optional(),
   APPLE_PRIVATE_KEY: z.string().optional(),
   APPLE_KEY_ID: z.string().optional(),
   APPLE_ISSUER_ID: z.string().optional(),
   APPLE_BUNDLE_ID: z.string().optional(),
+  APPLE_APP_APPLE_ID: z.string().optional(),
+  APPLE_ENVIRONMENT: z.enum(['Production', 'Sandbox']).optional(),
+  APPLE_ONLINE_CHECKS: z.enum(['true', 'false']).default('true'),
+  APPLE_ROOT_CA_DIR: z.string().optional(),
 });
 
 const env = envSchema.parse(process.env);
-
-const constructDatabaseUrl = (): string => {
-  const user = env.DB_USER || '';
-  const password = env.DB_USER_PWD ? `:${env.DB_USER_PWD}` : '';
-  const host = env.DB_HOST || 'localhost';
-  const port = env.DB_PORT || '5432';
-  const database = env.DB_NAME || 'postgres';
-
-  return `postgres://${user}${password}@${host}:${port}/${database}`;
-};
-
-const finalDatabaseUrl = env.DATABASE_URL || constructDatabaseUrl();
-const dbConfig = parse(finalDatabaseUrl);
 
 export const environment = env.NODE_ENV;
 export const port = parseInt(env.PORT);
 export const timezone = env.TZ;
 
-export const db = {
-  name: dbConfig.database || '',
-  host: dbConfig.host || '',
-  port: parseInt(dbConfig.port || '5432'),
-  user: dbConfig.user || '',
-  password: dbConfig.password || '',
-  minPoolSize: parseInt(env.DB_MIN_POOL_SIZE),
-  maxPoolSize: parseInt(env.DB_MAX_POOL_SIZE),
-};
+// A Postgres server to use instead of the embedded database (PGlite)
+export const databaseUrl = env.DATABASE_URL || undefined;
+// As before PGlite: TLS without certificate checks in production, none
+// otherwise. DATABASE_SSL overrides it either way.
+export const databaseSsl = env.DATABASE_SSL
+  ? env.DATABASE_SSL === 'true'
+  : env.NODE_ENV === 'production';
+
+// Where PGlite keeps the database. Unset means in memory only.
+export const dataDir = env.PGLITE_DATA_DIR || undefined;
 
 export const corsUrl = env.CORS_URL;
 
@@ -69,11 +55,18 @@ export const tokenInfo = {
 };
 
 export const logDirectory = env.LOG_DIR;
-export const databaseUrl = finalDatabaseUrl;
 
 export const appleConfig = {
   privateKey: env.APPLE_PRIVATE_KEY || '',
   keyId: env.APPLE_KEY_ID || '',
   issuerId: env.APPLE_ISSUER_ID || '',
   bundleId: env.APPLE_BUNDLE_ID || '',
+  // The app's numeric Apple ID; required to verify Production notifications
+  appAppleId: env.APPLE_APP_APPLE_ID ? parseInt(env.APPLE_APP_APPLE_ID) : undefined,
+  // Unset accepts both Production and Sandbox notifications
+  environment: env.APPLE_ENVIRONMENT,
+  // Certificate revocation (OCSP) checks; they need outbound internet
+  onlineChecks: env.APPLE_ONLINE_CHECKS === 'true',
+  // Directory of Apple root CA certificates (.cer); defaults to ./certs
+  rootCaDir: env.APPLE_ROOT_CA_DIR,
 };

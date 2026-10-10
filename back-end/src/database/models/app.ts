@@ -7,7 +7,7 @@ export async function createApp(app: Omit<App, 'id' | 'createdAt' | 'updatedAt'>
         `INSERT INTO apps (name, bundle_id, platform, description, status)
          VALUES ($1, $2, $3, $4, $5)
          RETURNING id, name, bundle_id, platform, description, status, created_at, updated_at`,
-        [app.name, app.bundleId, app.platform, app.description, app.status]
+        [app.name, app.bundleId, app.platform, app.description, app.status ?? 'active']
     );
     return mapAppFromDb(getRow(result));
 }

@@ -134,6 +134,86 @@ export async function getRevenueMetrics(params: AnalyticsQuery): Promise<Revenue
     }));
 }
 
+export interface DashboardSummary {
+    revenue: { total: number; currency: string; data: { date: string; amount: number }[] };
+    subscriptions: { active: number; canceled: number; total: number };
+    apps: { total: number; active: number };
+}
+
+export interface RecentSale {
+    id: string;
+    user: { name: string; email: string };
+    product: { name: string; price: number; currency: string };
+    purchasedAt: string;
+}
+
+/**
+ * The figures the dashboard's cards and revenue chart show: net revenue per
+ * day in the range, and subscription and app counts.
+ */
+export async function getDashboardSummary(params: DateRangeQuery): Promise<DashboardSummary> {
+    const revenue = await getRevenueMetrics(params);
+
+    const currencyResult = await query(
+        `SELECT currency FROM transactions GROUP BY currency ORDER BY COUNT(*) DESC LIMIT 1`
+    );
+    const subscriptionResult = await query(
+        `SELECT
+            COUNT(*) FILTER (WHERE status IN ('active', 'recovered')) as active,
+            COUNT(*) FILTER (WHERE status = 'churned') as canceled,
+            COUNT(*) as total
+         FROM subscriptions`
+    );
+    const appResult = await query(
+        `SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE status = 'active') as active FROM apps`
+    );
+
+    return {
+        revenue: {
+            total: revenue.reduce((sum, day) => sum + day.netRevenue, 0),
+            currency: getRows(currencyResult)[0]?.currency || 'USD',
+            data: revenue.map(day => ({ date: day.date, amount: day.netRevenue }))
+        },
+        subscriptions: {
+            active: Number(getRow(subscriptionResult).active),
+            canceled: Number(getRow(subscriptionResult).canceled),
+            total: Number(getRow(subscriptionResult).total)
+        },
+        apps: {
+            total: Number(getRow(appResult).total),
+            active: Number(getRow(appResult).active)
+        }
+    };
+}
+
+export async function getRecentSales(limit: number = 5): Promise<RecentSale[]> {
+    const result = await query(
+        `SELECT t.id, t.amount, t.currency, t.created_at,
+                c.app_user_id, a.name as app_name, p.name as product_name
+         FROM transactions t
+         JOIN customers c ON c.id = t.customer_id
+         JOIN apps a ON a.id = t.app_id
+         LEFT JOIN products p ON p.id = t.product_id
+         WHERE t.type != 'refund'
+         ORDER BY t.created_at DESC
+         LIMIT $1`,
+        [limit]
+    );
+
+    // The App Store shares no name or email, so a sale is labelled with the
+    // customer's app user ID and the app it was made in
+    return getRows(result).map(row => ({
+        id: row.id.toString(),
+        user: { name: row.app_user_id, email: row.app_name },
+        product: {
+            name: row.product_name || 'Unknown product',
+            price: parseFloat(row.amount),
+            currency: row.currency
+        },
+        purchasedAt: row.created_at
+    }));
+}
+
 export async function getSubscriptionMetrics(params: DateRangeQuery): Promise<SubscriptionMetrics> {
     const { startDate, endDate, appId } = params;
 

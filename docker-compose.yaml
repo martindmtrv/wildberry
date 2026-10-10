@@ -1,76 +1,26 @@
-version: '3.8'
-
 services:
   frontend:
-    build:
-      context: ./front-end
-      dockerfile: Dockerfile
+    build: ./front-end
     ports:
       - "3001:3001"
     environment:
-      - NODE_ENV=development
-      - VITE_API_URL=http://backend:3000
-    volumes:
-      - ./front-end:/app
-      - /app/node_modules
+      # Server-side only: the dashboard proxies API calls to the back-end
+      - API_BASE_URL=http://backend:3000/api/v1
     depends_on:
       - backend
-    networks:
-      - wildberry-network
 
   backend:
-    build:
-      context: ./back-end
-      dockerfile: Dockerfile
+    build: ./back-end
+    # Only the Apple webhook needs to be reachable from the internet. Point
+    # the reverse proxy at /api/v1/webhooks/apple on this port and nothing else.
     ports:
       - "3000:3000"
-    environment:
-      - NODE_ENV=development
-      - PORT=3000
-      - DATABASE_URL=postgres://wildberry:wildberry@postgres:5432/wildberry
+    env_file:
+      - ./back-end/.env
     volumes:
-      - ./back-end:/app
-      - /app/node_modules
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - wildberry-network
-
-  postgres:
-    image: postgres:15-alpine
-    ports:
-      - "5432:5432"
-    environment:
-      - POSTGRES_USER=wildberry
-      - POSTGRES_PASSWORD=wildberry
-      - POSTGRES_DB=wildberry
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-      - ./back-end/src/database/migrations:/docker-entrypoint-initdb.d
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wildberry"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks:
-      - wildberry-network
-
-  pgadmin:
-    image: dpage/pgadmin4
-    ports:
-      - "5050:80"
-    environment:
-      - PGADMIN_DEFAULT_EMAIL=admin@wildberry.com
-      - PGADMIN_DEFAULT_PASSWORD=admin
-    depends_on:
-      - postgres
-    networks:
-      - wildberry-network
+      # The embedded Postgres (PGlite) database and the logs. To use a
+      # Postgres server instead, set DATABASE_URL in back-end/.env.
+      - wildberry-data:/data
 
 volumes:
-  postgres-data:
-
-networks:
-  wildberry-network:
-    driver: bridge
+  wildberry-data:

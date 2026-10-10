@@ -24,6 +24,16 @@ import Logger from '../utils/Logger';
 
 const router = express.Router();
 
+// Mounted before the SDK routes below: the SDK's GET /offerings stub would
+// otherwise answer the dashboard's offerings list
+router.use('/apps', appsRoutes);
+router.use('/products', productsRoutes);
+router.use('/entitlements', entitlementsRoutes);
+router.use('/offerings', offeringsRoutes);
+router.use('/api-keys', apiKeysRoutes);
+router.use('/analytics', analyticsRoutes);
+router.use('/audit-logs', auditLogsRoutes);
+
 // Helper function to create error responses
 function createErrorResponse(
     code: PURCHASES_ERROR_CODE,
@@ -301,13 +311,5 @@ router.post("/redeem", async (req, res) => {
         });
     }
 });
-
-router.use('/apps', appsRoutes);
-router.use('/products', productsRoutes);
-router.use('/entitlements', entitlementsRoutes);
-router.use('/offerings', offeringsRoutes);
-router.use('/api-keys', apiKeysRoutes);
-router.use('/analytics', analyticsRoutes);
-router.use('/audit-logs', auditLogsRoutes);
 
 export default router;

@@ -1,4 +1,4 @@
-import { QueryResult } from 'pg';
+import { DbClient, QueryResult } from '.';
 
 /**
  * Helper function to safely access row properties from query results
@@ -26,37 +26,15 @@ export function getRows<T = any>(result: QueryResult): T[] {
 }
 
 /**
- * Helper function to safely execute a query with a client
- * @param client Database client
+ * Helper function to safely execute a query with a transaction client
+ * @param client Client passed to a transaction() callback
  * @param text SQL query text
  * @param params Query parameters
  * @returns Query result
  */
-export async function clientQuery(client: any, text: string, params: any[] = []): Promise<QueryResult> {
+export async function clientQuery(client: DbClient, text: string, params: any[] = []): Promise<QueryResult> {
   if (!client || typeof client.query !== 'function') {
     throw new Error('Invalid database client');
   }
   return await client.query(text, params);
-}
-
-/**
- * Helper function to safely commit a transaction
- * @param client Database client
- */
-export async function commitTransaction(client: any): Promise<void> {
-  if (!client || typeof client.query !== 'function') {
-    throw new Error('Invalid database client');
-  }
-  await client.query('COMMIT');
-}
-
-/**
- * Helper function to safely rollback a transaction
- * @param client Database client
- */
-export async function rollbackTransaction(client: any): Promise<void> {
-  if (!client || typeof client.query !== 'function') {
-    throw new Error('Invalid database client');
-  }
-  await client.query('ROLLBACK');
 }

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { verifyJWS } from '../../utils/jwsVerify';
+import { verifyNotification, VerifiedNotification } from '../../utils/jwsVerify';
 import { processAppleNotification } from './appleService';
 import Logger from '../../utils/Logger';
 
@@ -10,31 +10,31 @@ const router = Router();
  * Receives and processes notifications from Apple
  */
 router.post('/', async (req, res) => {
-  try {
-    const { signedPayload } = req.body;
-    
-    if (!signedPayload) {
-      Logger.error('Missing signedPayload in Apple webhook request');
-      return res.status(400).json({ error: 'Missing signedPayload' });
-    }
+  const { signedPayload } = req.body ?? {};
 
-    // Verify and decode the signed payload
-    const notification = await verifyJWS(signedPayload);
-    
-    // Process the notification asynchronously
-    // We don't await this to respond quickly to Apple
-    processAppleNotification(notification)
-      .catch(error => {
-        Logger.error('Error in async notification processing:', error);
-      });
-    
-    // Respond to Apple immediately with 200 OK
+  if (typeof signedPayload !== 'string' || !signedPayload) {
+    Logger.error('Missing signedPayload in Apple webhook request');
+    return res.status(400).json({ error: 'Missing signedPayload' });
+  }
+
+  // Verify the signature before anything in the payload is acted on
+  let notification: VerifiedNotification;
+  try {
+    notification = await verifyNotification(signedPayload);
+  } catch (error: any) {
+    Logger.error(`Rejected Apple webhook from ${req.ip}: ${error.message}`);
+    return res.status(401).json({ error: 'Invalid signedPayload' });
+  }
+
+  // Apple takes 200 as delivered and retries anything else (five times over
+  // about three days), so only answer 200 once the notification is stored.
+  // A notification it sends again is recognised and answered 200 untouched.
+  try {
+    await processAppleNotification(notification);
     res.status(200).send();
   } catch (error: any) {
-    Logger.error('Error processing Apple webhook:', error);
-    // Always return 200 to Apple to prevent retries
-    // Apple expects a 200 response regardless of our internal processing
-    res.status(200).send();
+    Logger.error(`Failed to process Apple notification ${notification.notificationUUID}:`, error);
+    res.status(500).json({ error: 'Failed to process notification' });
   }
 });
 

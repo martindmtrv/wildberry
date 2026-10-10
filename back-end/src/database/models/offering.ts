@@ -1,10 +1,9 @@
-import { query } from '..';
+import { query, transaction } from '..';
 import { Offering, PaginationQuery } from '../../types/api.types';
-import { getRow, getRows, clientQuery, commitTransaction, rollbackTransaction } from '../utils';
+import { getRow, getRows, clientQuery } from '../utils';
 
 export async function createOffering(offering: Omit<Offering, 'id' | 'createdAt' | 'updatedAt'>): Promise<Offering> {
-    const client = await query('BEGIN');
-    try {
+    const id = await transaction(async (client) => {
         const result = await clientQuery(client,
             `INSERT INTO offerings (name, app_id, description)
              VALUES ($1, $2, $3)
@@ -36,16 +35,13 @@ export async function createOffering(offering: Omit<Offering, 'id' | 'createdAt'
             );
         }
 
-        await commitTransaction(client);
-        const newOffering = await getOffering(getRow(result).id);
-        if (!newOffering) {
-            throw new Error('Failed to retrieve newly created offering');
-        }
-        return newOffering;
-    } catch (error) {
-        await rollbackTransaction(client);
-        throw error;
+        return getRow(result).id;
+    });
+    const newOffering = await getOffering(id);
+    if (!newOffering) {
+        throw new Error('Failed to retrieve newly created offering');
     }
+    return newOffering;
 }
 
 export async function getOffering(id: string): Promise<Offering | null> {
@@ -134,8 +130,7 @@ export async function updateOffering(id: string, offering: Partial<Offering>): P
         return null;
     }
 
-    const client = await query('BEGIN');
-    try {
+    await transaction(async (client) => {
         // Update basic offering details if provided
         if (offering.name || offering.description) {
             const updateFields: string[] = [];
@@ -203,12 +198,8 @@ export async function updateOffering(id: string, offering: Partial<Offering>): P
             }
         }
 
-        await commitTransaction(client);
-        return await getOffering(id);
-    } catch (error) {
-        await rollbackTransaction(client);
-        throw error;
-    }
+    });
+    return await getOffering(id);
 }
 
 export async function deleteOffering(id: string): Promise<boolean> {
