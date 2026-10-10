@@ -145,6 +145,25 @@ export async function seedDemoData() {
                 [admin.rows[0]?.id ?? null, appId, action, entityType, String(appId), { success: true }, new Date(Date.now() - random() * 30 * DAY)]
             );
         }
+
+        // A few recent notifications, as if the webhook had received them
+        const recent: [string, string | null, string][] = [
+            ['SUBSCRIBED', 'INITIAL_BUY', 'pro.monthly'],
+            ['DID_RENEW', null, 'pro.monthly'],
+            ['DID_CHANGE_RENEWAL_STATUS', 'AUTO_RENEW_DISABLED', 'pro.yearly'],
+            ['ONE_TIME_CHARGE', null, 'pro.lifetime'],
+            ['REFUND', null, 'pro.monthly'],
+        ];
+        for (const [type, subtype, product] of recent) {
+            const transactionId = String(Math.floor(2e15 + random() * 1e12));
+            await query(
+                `INSERT INTO apple_notifications (
+                    notification_uuid, notification_type, subtype, environment, bundle_id,
+                    original_transaction_id, transaction_id, product_id, payload, received_at
+                 ) VALUES ($1, $2, $3, 'Production', $4, $5, $5, $6, $7, $8)`,
+                [crypto.randomUUID(), type, subtype, app.bundleId, transactionId, `${app.bundleId}.${product}`, JSON.stringify({ demo: true }), new Date(Date.now() - random() * 3 * DAY)]
+            );
+        }
     }
     console.log('Seeded demo data');
 }

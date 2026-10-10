@@ -1,4 +1,6 @@
-import { Button } from "@/components/ui/button"
+'use client';
+
+import { useEffect, useState } from 'react';
 import {
   Table,
   TableBody,
@@ -6,50 +8,52 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table"
-import { FileText, Download } from "lucide-react"
+} from '@/components/ui/table';
+import { FileText } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import apiClient from '@/lib/api/client';
 
-const auditLogs = [
-  {
-    id: "1",
-    action: "API Key Created",
-    user: "admin@example.com",
-    resource: "API Key (pk_live_****)",
-    timestamp: "2024-02-15 10:30:00",
-    ip: "192.168.1.1",
-  },
-  {
-    id: "2",
-    action: "Product Created",
-    user: "admin@example.com",
-    resource: "Product (pro_monthly)",
-    timestamp: "2024-02-15 10:15:00",
-    ip: "192.168.1.1",
-  },
-  {
-    id: "3",
-    action: "Entitlement Updated",
-    user: "admin@example.com",
-    resource: "Entitlement (pro_access)",
-    timestamp: "2024-02-15 10:00:00",
-    ip: "192.168.1.1",
-  },
-]
+interface AuditLogRow {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId?: string;
+  ipAddress?: string;
+  createdAt: string;
+  username?: string;
+  appName?: string;
+}
 
 export default function AuditLogsPage() {
+  const [logs, setLogs] = useState<AuditLogRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    const fetchLogs = async () => {
+      try {
+        const response = await apiClient.getAuditLogs({ limit: 100 });
+        setLogs(response.data || []);
+        setTotal(response.meta?.total ?? 0);
+      } catch (error) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Failed to fetch audit logs' });
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchLogs();
+  }, []);
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">Audit Logs</h2>
-          <p className="text-muted-foreground">
-            View a history of actions taken in your project
-          </p>
-        </div>
-        <Button variant="outline">
-          <Download className="mr-2 h-4 w-4" />
-          Export Logs
-        </Button>
+      <div>
+        <h2 className="text-3xl font-bold tracking-tight">Audit Logs</h2>
+        <p className="text-muted-foreground">
+          {total > logs.length
+            ? `The latest ${logs.length} of ${total} changes made in the dashboard`
+            : 'A history of changes made in the dashboard'}
+        </p>
       </div>
 
       <div className="rounded-md border">
@@ -64,27 +68,50 @@ export default function AuditLogsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {auditLogs.map((log) => (
-              <TableRow key={log.id}>
-                <TableCell className="font-medium">
-                  <div className="flex items-center">
-                    <FileText className="mr-2 h-4 w-4 text-muted-foreground" />
-                    {log.action}
-                  </div>
-                </TableCell>
-                <TableCell>{log.user}</TableCell>
-                <TableCell>{log.resource}</TableCell>
-                <TableCell>{log.timestamp}</TableCell>
-                <TableCell>
-                  <code className="relative rounded bg-muted px-[0.3rem] py-[0.2rem] font-mono text-sm">
-                    {log.ip}
-                  </code>
+            {isLoading ? (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center">
+                  Loading...
                 </TableCell>
               </TableRow>
-            ))}
+            ) : logs.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center">
+                  No changes recorded yet.
+                </TableCell>
+              </TableRow>
+            ) : (
+              logs.map((log) => (
+                <TableRow key={log.id}>
+                  <TableCell className="font-medium">
+                    <div className="flex items-center">
+                      <FileText className="mr-2 h-4 w-4 text-muted-foreground" />
+                      <span className="capitalize">
+                        {log.action.toLowerCase()} {log.entityType.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>{log.username ?? '—'}</TableCell>
+                  <TableCell>
+                    {log.entityId ? `#${log.entityId}` : '—'}
+                    {log.appName && <span className="text-muted-foreground"> · {log.appName}</span>}
+                  </TableCell>
+                  <TableCell>{new Date(log.createdAt).toLocaleString()}</TableCell>
+                  <TableCell>
+                    {log.ipAddress ? (
+                      <code className="relative rounded bg-muted px-[0.3rem] py-[0.2rem] font-mono text-sm">
+                        {log.ipAddress}
+                      </code>
+                    ) : (
+                      '—'
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </div>
     </div>
-  )
+  );
 }

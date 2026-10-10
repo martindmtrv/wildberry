@@ -20,6 +20,7 @@ import offeringsRoutes from './offerings/routes';
 import apiKeysRoutes from './api-keys/routes';
 import analyticsRoutes from './analytics/routes';
 import auditLogsRoutes from './audit-logs/routes';
+import notificationsRoutes from './notifications/routes';
 import Logger from '../utils/Logger';
 
 const router = express.Router();
@@ -33,6 +34,7 @@ router.use('/offerings', offeringsRoutes);
 router.use('/api-keys', apiKeysRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/audit-logs', auditLogsRoutes);
+router.use('/notifications', notificationsRoutes);
 
 // Helper function to create error responses
 function createErrorResponse(

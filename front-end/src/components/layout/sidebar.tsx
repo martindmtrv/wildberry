@@ -210,7 +210,7 @@ export function Sidebar({ className }: SidebarProps) {
               >
                 <Link href="/dashboard/settings/general">
                   <Settings className={cn("h-4 w-4", !isCollapsed && "mr-2")} />
-                  {!isCollapsed && "General"}
+                  {!isCollapsed && "Notifications"}
                 </Link>
               </Button>
               <Button

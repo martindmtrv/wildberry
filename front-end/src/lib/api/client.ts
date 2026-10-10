@@ -177,6 +177,36 @@ class ApiClient {
     const query = params ? new URLSearchParams(params as any).toString() : '';
     return this.fetch(`/analytics/recent-sales${query ? `?${query}` : ''}`, { method: 'GET' });
   }
+
+  // Audit log endpoints
+  async getAuditLogs(params?: { page?: number; limit?: number }) {
+    const query = params ? new URLSearchParams(params as any).toString() : '';
+    return this.fetch(`/audit-logs${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
+
+  // App Store notifications received, and passing them on to Apprise
+  async getNotifications(params?: { page?: number; limit?: number }) {
+    const query = params ? new URLSearchParams(params as any).toString() : '';
+    return this.fetch(`/notifications${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
+
+  async getForwarding() {
+    return this.fetch('/notifications/forwarding', { method: 'GET' });
+  }
+
+  async saveForwarding(data: { enabled: boolean; url: string; tag: string; categories: string[] }) {
+    return this.fetch('/notifications/forwarding', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async testForwarding(data: { url: string; tag: string }) {
+    return this.fetch('/notifications/forwarding/test', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
 }
 
 export const apiClient = new ApiClient();

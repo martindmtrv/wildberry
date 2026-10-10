@@ -26,6 +26,8 @@ const envSchema = z.object({
   APPLE_ENVIRONMENT: z.enum(['Production', 'Sandbox']).optional(),
   APPLE_ONLINE_CHECKS: z.enum(['true', 'false']).default('true'),
   APPLE_ROOT_CA_DIR: z.string().optional(),
+  APPRISE_URL: z.string().optional(),
+  APPRISE_TAG: z.string().optional(),
 });
 
 const env = envSchema.parse(process.env);
@@ -55,6 +57,12 @@ export const tokenInfo = {
 };
 
 export const logDirectory = env.LOG_DIR;
+
+// Where notifications are passed on until the dashboard's settings are saved
+export const appriseDefaults = {
+  url: env.APPRISE_URL || '',
+  tag: env.APPRISE_TAG || '',
+};
 
 export const appleConfig = {
   privateKey: env.APPLE_PRIVATE_KEY || '',

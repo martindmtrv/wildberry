@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { verifyNotification, VerifiedNotification } from '../../utils/jwsVerify';
 import { processAppleNotification } from './appleService';
+import { forwardNotification } from '../../services/apprise';
 import Logger from '../../utils/Logger';
 
 const router = Router();
@@ -30,8 +31,12 @@ router.post('/', async (req, res) => {
   // about three days), so only answer 200 once the notification is stored.
   // A notification it sends again is recognised and answered 200 untouched.
   try {
-    await processAppleNotification(notification);
+    const isNew = await processAppleNotification(notification);
     res.status(200).send();
+    // Passed on after Apple has its answer, and only the first time
+    if (isNew) {
+      void forwardNotification(notification);
+    }
   } catch (error: any) {
     Logger.error(`Failed to process Apple notification ${notification.notificationUUID}:`, error);
     res.status(500).json({ error: 'Failed to process notification' });
