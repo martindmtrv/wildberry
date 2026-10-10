@@ -9,9 +9,15 @@ import { DbUser } from '../../types/database.types';
 
 const router = Router();
 
+// How long a sign-in lasts without use: longer when "remember me" was ticked
+const REFRESH_DAYS = 7;
+const REMEMBER_ME_DAYS = 30;
+const refreshDays = (rememberMe: boolean) => (rememberMe ? REMEMBER_ME_DAYS : REFRESH_DAYS);
+
 router.post('/login', async (req, res) => {
     try {
         const { username, password }: LoginRequest = req.body;
+        const rememberMe = req.body.rememberMe === true;
 
         // Validate user credentials
         const result = await query(
@@ -53,17 +59,18 @@ router.post('/login', async (req, res) => {
             { expiresIn: '1h' }
         );
 
+        const days = refreshDays(rememberMe);
         const refreshToken = jwt.sign(
-            { id: user.id },
+            { id: user.id, rememberMe },
             // Using audience as a temporary refresh secret - this should be replaced with proper refresh token secret
             tokenInfo.audience,
-            { expiresIn: '7d' }
+            { expiresIn: `${days}d` }
         );
 
         // Store refresh token in database
         await query(
-            'INSERT INTO refresh_tokens (user_id, token, expires_at) VALUES ($1, $2, NOW() + INTERVAL \'7 day\')',
-            [user.id, refreshToken]
+            'INSERT INTO refresh_tokens (user_id, token, expires_at) VALUES ($1, $2, NOW() + make_interval(days => $3))',
+            [user.id, refreshToken, days]
         );
 
         // Return tokens
@@ -72,7 +79,9 @@ router.post('/login', async (req, res) => {
             data: {
                 accessToken,
                 refreshToken,
-                expiresIn: 3600
+                expiresIn: 3600,
+                rememberMe,
+                refreshExpiresIn: days * 86400
             }
         };
 
@@ -147,17 +156,22 @@ router.post('/refresh', async (req, res) => {
             { expiresIn: '1h' }
         );
 
+        // A remembered sign-in stays remembered across refreshes
+        const decoded = jwt.decode(refreshToken);
+        const rememberMe = typeof decoded === 'object' && decoded?.rememberMe === true;
+        const days = refreshDays(rememberMe);
+
         const newRefreshToken = jwt.sign(
-            { id: user.id },
+            { id: user.id, rememberMe },
             // Using audience as a temporary refresh secret - this should be replaced with proper refresh token secret
             tokenInfo.audience,
-            { expiresIn: '7d' }
+            { expiresIn: `${days}d` }
         );
 
         // Update refresh token in database
         await query(
-            'UPDATE refresh_tokens SET token = $1, expires_at = NOW() + INTERVAL \'7 day\' WHERE token = $2',
-            [newRefreshToken, refreshToken]
+            'UPDATE refresh_tokens SET token = $1, expires_at = NOW() + make_interval(days => $3) WHERE token = $2',
+            [newRefreshToken, refreshToken, days]
         );
 
         // Return new tokens
@@ -166,7 +180,9 @@ router.post('/refresh', async (req, res) => {
             data: {
                 accessToken: newAccessToken,
                 refreshToken: newRefreshToken,
-                expiresIn: 3600
+                expiresIn: 3600,
+                rememberMe,
+                refreshExpiresIn: days * 86400
             }
         };
 

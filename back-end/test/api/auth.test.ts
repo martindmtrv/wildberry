@@ -72,6 +72,34 @@ describe('Authentication API', () => {
             expect(response.body.data).to.have.property('expiresIn');
         });
 
+        it('should keep a remembered sign-in remembered across refreshes', async () => {
+            const loginResponse = await request(app)
+                .post('/api/v1/auth/login')
+                .send({
+                    username: testUser.username,
+                    password: 'test123',
+                    rememberMe: true
+                })
+                .expect(200);
+
+            expect(loginResponse.body.data.rememberMe).to.be.true;
+            expect(loginResponse.body.data.refreshExpiresIn).to.equal(30 * 86400);
+
+            const response = await request(app)
+                .post('/api/v1/auth/refresh')
+                .send({ refreshToken: loginResponse.body.data.refreshToken })
+                .expect(200);
+
+            expect(response.body.data.rememberMe).to.be.true;
+            expect(response.body.data.refreshExpiresIn).to.equal(30 * 86400);
+
+            const stored = await query(
+                "SELECT expires_at > NOW() + INTERVAL '29 day' AS long_lived FROM refresh_tokens WHERE token = $1",
+                [response.body.data.refreshToken]
+            );
+            expect((stored.rows[0] as any).long_lived).to.be.true;
+        });
+
         it('should reject invalid refresh token', async () => {
             const response = await request(app)
                 .post('/api/v1/auth/refresh')

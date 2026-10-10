@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { backendUrl, setSessionCookies } from '@/lib/auth/session';
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const backendUrl = process.env.API_BASE_URL || 'http://localhost:3000/api/v1';
     const response = await fetch(`${backendUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -18,20 +17,7 @@ export async function POST(req: Request) {
     }
 
     const responseCookies = NextResponse.json(data);
-    responseCookies.cookies.set('token', data.data.accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 3600, // 1 hour
-    });
-    responseCookies.cookies.set('refreshToken', data.data.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 604800, // 7 days
-    });
+    setSessionCookies(responseCookies, data.data);
 
     return responseCookies;
   } catch (error) {

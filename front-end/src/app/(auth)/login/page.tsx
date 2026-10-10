@@ -28,6 +28,7 @@ export default function LoginPage() {
     const formData = new FormData(event.currentTarget)
     const username = formData.get("username") as string
     const password = formData.get("password") as string
+    const rememberMe = formData.get("rememberMe") === "on"
 
     try {
       const response = await fetch('/api/auth/login', {
@@ -35,7 +36,7 @@ export default function LoginPage() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, rememberMe }),
         credentials: 'include', // Important: This ensures cookies are sent and stored
       });
 
@@ -126,6 +127,16 @@ export default function LoginPage() {
                   className="w-full"
                   disabled={isLoading}
                 />
+              </div>
+              <div className="flex items-center space-x-2">
+                <input
+                  id="rememberMe"
+                  name="rememberMe"
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-input accent-primary"
+                  disabled={isLoading}
+                />
+                <Label htmlFor="rememberMe" className="font-normal">Remember me</Label>
               </div>
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? "Signing in..." : "Sign In"}

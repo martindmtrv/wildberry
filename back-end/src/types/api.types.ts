@@ -15,12 +15,15 @@ export interface ApiResponse<T = any> {
 export interface LoginRequest {
     username: string;
     password: string;
+    rememberMe?: boolean;
 }
 
 export interface TokenResponse {
     accessToken: string;
     refreshToken: string;
     expiresIn: number;
+    rememberMe: boolean;
+    refreshExpiresIn: number;
 }
 
 export interface RefreshTokenRequest {
