@@ -99,8 +99,8 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="col-span-4">
+      <div className="grid gap-4 lg:grid-cols-7">
+        <Card className="min-w-0 lg:col-span-4">
           <CardHeader>
             <CardTitle>Revenue Overview</CardTitle>
           </CardHeader>
@@ -108,7 +108,7 @@ export default function DashboardPage() {
             <Overview data={analytics?.revenue.data ?? []} currency={analytics?.revenue.currency ?? 'USD'} />
           </CardContent>
         </Card>
-        <Card className="col-span-3">
+        <Card className="min-w-0 lg:col-span-3">
           <CardHeader>
             <CardTitle>Recent Sales</CardTitle>
           </CardHeader>

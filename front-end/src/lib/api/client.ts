@@ -14,11 +14,12 @@ class ApiError extends Error {
 class ApiClient {
   private baseUrl: string;
 
-  constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_BASE_URL || '/api/v1') {
+  // Same-origin: app/api/v1/[...path] forwards to the back-end with the token
+  constructor(baseUrl: string = '/api/v1') {
     this.baseUrl = baseUrl;
   }
 
-  private async fetch<T>(
+  private async fetch<T = any>(
     endpoint: string,
     options: RequestInit = {}
   ): Promise<ApiResponse<T>> {

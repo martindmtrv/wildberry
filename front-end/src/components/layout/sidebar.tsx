@@ -13,10 +13,11 @@ import {
   FileText,
   Gift,
   LogOut,
+  Menu,
   PanelLeftClose,
   PanelLeft
 } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -27,7 +28,10 @@ interface SidebarProps extends React.HTMLAttributes<HTMLDivElement> {}
 
 export function Sidebar({ className }: SidebarProps) {
   const pathname = usePathname()
-  const [isCollapsed, setIsCollapsed] = useState(false)
+  // Collapsing to icons is a desktop control; phones always get the full drawer
+  const [isCollapsedOnDesktop, setIsCollapsed] = useState(false)
+  const [isMobileOpen, setIsMobileOpen] = useState(false)
+  const isCollapsed = isCollapsedOnDesktop && !isMobileOpen
 
   const handleLogout = async () => {
     try {
@@ -38,10 +42,37 @@ export function Sidebar({ className }: SidebarProps) {
     }
   }
 
+  // Close the drawer after navigating
+  useEffect(() => {
+    setIsMobileOpen(false)
+  }, [pathname])
+
   return (
+    <>
+    {/* Phones: a top bar with a menu button; the sidebar slides in over the page */}
+    <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-2 border-b bg-background px-4 md:hidden">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-9 w-9"
+        aria-label="Open menu"
+        onClick={() => setIsMobileOpen(true)}
+      >
+        <Menu className="h-5 w-5" />
+      </Button>
+      <span className="font-semibold">Wildberry</span>
+    </div>
+    {isMobileOpen && (
+      <div
+        className="fixed inset-0 z-40 bg-black/50 md:hidden"
+        onClick={() => setIsMobileOpen(false)}
+      />
+    )}
     <div className={cn(
-      "relative flex flex-col min-h-screen border-r",
-      isCollapsed ? "w-[80px]" : "w-[280px]",
+      "fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r bg-background",
+      isMobileOpen ? "translate-x-0" : "-translate-x-full",
+      "md:relative md:z-auto md:min-h-screen md:translate-x-0",
+      isCollapsed ? "md:w-[80px]" : "md:w-[280px]",
       "transition-all duration-300 ease-in-out",
       className
     )}>
@@ -59,7 +90,7 @@ export function Sidebar({ className }: SidebarProps) {
             variant="ghost"
             size="sm"
             className={cn(
-              "h-8 w-8",
+              "hidden h-8 w-8 md:inline-flex",
               isCollapsed && "mt-2"
             )}
             onClick={() => setIsCollapsed(!isCollapsed)}
@@ -227,5 +258,6 @@ export function Sidebar({ className }: SidebarProps) {
         </Button>
       </div>
     </div>
+    </>
   )
 }

@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 
 export async function POST() {
   try {
-    const backendUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3000/api/v1';
+    const backendUrl = process.env.API_BASE_URL || 'http://localhost:3000/api/v1';
     const token = (await cookies()).get('token')?.value;
     
     if (token) {

@@ -39,7 +39,7 @@ const auditLogs = [
 export default function AuditLogsPage() {
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Audit Logs</h2>
           <p className="text-muted-foreground">

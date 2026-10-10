@@ -43,7 +43,7 @@ export default function ProductsPage() {
       setIsLoading(true);
       const response = await apiClient.getProducts();
       if (response.data) {
-        setProducts(response.data);
+        setProducts(response.data.products || response.data);
       }
     } catch (error) {
       toast({
@@ -60,7 +60,7 @@ export default function ProductsPage() {
     try {
       const response = await apiClient.getApps();
       if (response.data) {
-        setApps(response.data);
+        setApps(response.data.apps || response.data);
       }
     } catch (error) {
       toast({
@@ -129,7 +129,7 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-3xl font-bold tracking-tight">Products</h2>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
