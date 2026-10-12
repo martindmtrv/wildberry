@@ -12,9 +12,8 @@ cp back-end/.env.example back-end/.env
 cp front-end/.env.example front-end/.env
 
 # Start with Docker
-docker compose -f docker-compose.dev.yaml up -d
+docker compose up -d --build
 
 echo "Wildberry is ready!"
 echo "Frontend: http://localhost:3001"
 echo "API: http://localhost:3000"
-echo "pgAdmin: http://localhost:5050"

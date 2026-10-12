@@ -53,7 +53,6 @@ This will:
 Access:
 - Frontend: `http://localhost:3001`
 - API: `http://localhost:3000`
-- pgAdmin: `http://localhost:5050`
 
 ---
 
