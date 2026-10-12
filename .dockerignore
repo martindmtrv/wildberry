@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+**/*.md
+**/*.log
+back-end/test
+back-end/docs
+back-end/data
