@@ -60,6 +60,19 @@ describe('Apple notification processing', () => {
         }),
       });
 
+  // A Production notification as it is once verified. The webhook only
+  // verifies those with an app Apple ID configured, so it skips the request.
+  const sendLive = async (notificationType: string, tx: object, { signedDate = NOW }: { signedDate?: number } = {}) => {
+    const { processAppleNotification } = await import('../../../src/modules/webhooks/appleService');
+    return processAppleNotification({
+      notificationType,
+      notificationUUID: `00000000-0000-0000-0000-${String(++uuid).padStart(12, '0')}`,
+      signedDate,
+      data: { bundleId: BUNDLE_ID, environment: 'Production' },
+      transaction: { ...tx, environment: 'Production' },
+    } as any);
+  };
+
   const rows = async (sql: string, params: unknown[] = []) => (await query(sql, params)).rows;
   const subscription = async (original: string) =>
     (await rows('SELECT * FROM subscriptions WHERE store_original_transaction_id = $1', [original]))[0];
@@ -190,8 +203,8 @@ describe('Apple notification processing', () => {
         purchaseDate: NOW - daysAgo * DAY,
         expiresDate: undefined,
       });
-    await send('ONE_TIME_CHARGE', purchase('7001', 8));
-    await send('ONE_TIME_CHARGE', purchase('7002', 2));
+    await sendLive('ONE_TIME_CHARGE', purchase('7001', 8));
+    await sendLive('ONE_TIME_CHARGE', purchase('7002', 2));
     const counted = async (id: string) =>
       Number((await rows('SELECT * FROM transactions WHERE store_transaction_id = $1', [id]))[0].normalized_amount);
     expect(await counted('7001')).toBe(500);
@@ -200,7 +213,7 @@ describe('Apple notification processing', () => {
     const product = String((await rows(`SELECT id FROM products WHERE store_product_id = 'com.example.app.pro.yen'`))[0].id);
     await updateProduct(product, { price: 3.99, currency: 'USD' });
     expect(await counted('7002')).toBe(500);
-    await send('ONE_TIME_CHARGE', purchase('7003', 0));
+    await sendLive('ONE_TIME_CHARGE', purchase('7003', 0));
     expect(await counted('7003')).toBe(3.99);
 
     await updateProduct(product, { price: 4.99 }, new Date(NOW - 5 * DAY));
@@ -211,12 +224,33 @@ describe('Apple notification processing', () => {
 
     // A refund takes back what its sale counted for
     await updateProduct(product, { price: 6.99 });
-    await send('REFUND', { ...purchase('7002', 2), revocationDate: NOW }, { signedDate: NOW + 1000 });
+    await sendLive('REFUND', { ...purchase('7002', 2), revocationDate: NOW }, { signedDate: NOW + 1000 });
     expect(await counted('refund:7002')).toBe(4.99);
     await updateProduct(product, { price: 5.99 }, new Date(0));
     expect(await counted('7001')).toBe(5.99);
     expect(await counted('refund:7002')).toBe(5.99);
     expect(await revenue()).toBeCloseTo(before + 5.99 + 5.99);
+  });
+
+  it('leaves Sandbox purchases out of the revenue figures and recent sales', async () => {
+    const { getDashboardSummary, getOverviewStats, getRecentSales } = await import('../../../src/database/models/analytics');
+    const range = { startDate: new Date(NOW - 30 * DAY).toISOString(), endDate: new Date(NOW + DAY).toISOString() };
+    const figures = async () => ({ ...(await getOverviewStats(range)), ...(await getDashboardSummary(range)) });
+
+    const before = await figures();
+    const tx = (id: string) => transaction({ transactionId: id, originalTransactionId: id, productId: 'com.example.app.env.monthly' });
+    await send('SUBSCRIBED', tx('8001'), { subtype: 'INITIAL_BUY' });
+    expect(await rows(`SELECT 1 FROM transactions WHERE store_transaction_id = '8001' AND environment = 'Sandbox'`)).toHaveLength(1);
+    expect(await figures()).toEqual(before);
+    expect((await getRecentSales(100)).map((sale) => sale.user.name)).not.toContain('apple:8001');
+
+    await sendLive('SUBSCRIBED', tx('8002'));
+    const after = await figures();
+    expect(after.revenue.total).toBeCloseTo(before.revenue.total + 2.99);
+    expect(after.totalRevenue).toBeCloseTo(before.totalRevenue + 2.99);
+    expect(after.mrr).toBeCloseTo(before.mrr + 2.99);
+    expect(after.subscriptions.active).toBe(before.subscriptions.active + 1);
+    expect((await getRecentSales(100)).map((sale) => sale.user.name)).toContain('apple:8002');
   });
 
   it('accepts a TEST notification, which has no transaction', async () => {

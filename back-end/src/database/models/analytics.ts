@@ -31,11 +31,16 @@ export interface SubscriptionMetrics {
     lifetimeValue: number;
 }
 
+// Sandbox purchases are recorded like any other but are test purchases
+// nobody paid for, so no figure counts them. Rows from before the environment
+// was recorded have none and count as real.
+const LIVE = "environment IS DISTINCT FROM 'Sandbox'";
+
 export async function getOverviewStats(params: DateRangeQuery): Promise<OverviewStats> {
     const { startDate, endDate, appId } = params;
 
     // Base conditions for queries
-    const conditions = ['created_at BETWEEN $1 AND $2'];
+    const conditions = ['created_at BETWEEN $1 AND $2', LIVE];
     const queryParams = [startDate, endDate];
     
     if (appId) {
@@ -99,7 +104,7 @@ export async function getRevenueMetrics(params: AnalyticsQuery): Promise<Revenue
         'DATE_TRUNC(\'week\', created_at)' :
         'DATE_TRUNC(\'day\', created_at)';
 
-    const conditions = ['created_at BETWEEN $1 AND $2'];
+    const conditions = ['created_at BETWEEN $1 AND $2', LIVE];
     const queryParams = [startDate, endDate];
     
     if (appId) {
@@ -158,6 +163,7 @@ export async function getDashboardSummary(params: DateRangeQuery): Promise<Dashb
     // Revenue is in the currency the products are priced in
     const currencyResult = await query(
         `SELECT p.currency FROM transactions t JOIN products p ON p.id = t.product_id
+         WHERE t.${LIVE}
          GROUP BY p.currency ORDER BY COUNT(*) DESC LIMIT 1`
     );
     const subscriptionResult = await query(
@@ -165,7 +171,8 @@ export async function getDashboardSummary(params: DateRangeQuery): Promise<Dashb
             COUNT(*) FILTER (WHERE status IN ('active', 'recovered')) as active,
             COUNT(*) FILTER (WHERE status = 'churned') as canceled,
             COUNT(*) as total
-         FROM subscriptions`
+         FROM subscriptions
+         WHERE ${LIVE}`
     );
     const appResult = await query(
         `SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE status = 'active') as active FROM apps`
@@ -197,7 +204,7 @@ export async function getRecentSales(limit: number = 5): Promise<RecentSale[]> {
          JOIN customers c ON c.id = t.customer_id
          JOIN apps a ON a.id = t.app_id
          LEFT JOIN products p ON p.id = t.product_id
-         WHERE t.type != 'refund'
+         WHERE t.type != 'refund' AND t.${LIVE}
          ORDER BY t.created_at DESC
          LIMIT $1`,
         [limit]
@@ -220,7 +227,7 @@ export async function getRecentSales(limit: number = 5): Promise<RecentSale[]> {
 export async function getSubscriptionMetrics(params: DateRangeQuery): Promise<SubscriptionMetrics> {
     const { startDate, endDate, appId } = params;
 
-    const conditions = ['created_at BETWEEN $1 AND $2'];
+    const conditions = ['created_at BETWEEN $1 AND $2', LIVE];
     const queryParams = [startDate, endDate];
     
     if (appId) {
