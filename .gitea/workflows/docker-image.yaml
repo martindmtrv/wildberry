@@ -1,0 +1,24 @@
+name: Build and push image for wildberry
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  # GHCR_PAT comes from Infisical, loaded inside the reusable workflow
+  build-publish-github:
+    uses: martin/chromart-gitea-actions/.gitea/workflows/docker-publish-ghcr.yaml@main
+    with:
+      # the API and the dashboard in one image, from the Dockerfile at the root.
+      # The workflow puts ghcr.io/ in front of this.
+      image_name: martindmtrv/wildberry
+      platforms: linux/amd64
+    secrets:
+      INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+
+  deploy-gitainer:
+    needs: [build-publish-github]
+    uses: martin/chromart-gitea-actions/.gitea/workflows/gitainer-deploy.yaml@main
+    with:
+      stack_name: wildberry
