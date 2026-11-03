@@ -139,10 +139,17 @@ function label(notificationType: string, subtype?: string): [string, AppriseType
 /** The message for a notification, e.g. "Hotline: New subscription" / "Pro Monthly · $2.99 · USA". */
 export function describeNotification(notification: VerifiedNotification, appName?: string, productName?: string): AppriseMessage {
   const tx = notification.transaction;
-  const [text, type] = label(notification.notificationType as string, notification.subtype as string | undefined);
+  let [text, type] = label(notification.notificationType as string, notification.subtype as string | undefined);
+  // A family member's copy of someone else's purchase: Apple notifies it
+  // with its own transaction ID, but it is no charge (and no sale)
+  const familyShared = tx?.inAppOwnershipType === 'FAMILY_SHARED';
+  if (familyShared && type === 'success') {
+    [text, type] = ['Shared with family', 'info'];
+  }
   const details: string[] = [];
   if (tx?.productId) details.push(productName || tx.productId);
-  if (tx?.price !== undefined && tx.currency) details.push(money(tx.price / 1000, tx.currency));
+  if (familyShared) details.push('Family Sharing, no charge');
+  else if (tx?.price !== undefined && tx.currency) details.push(money(tx.price / 1000, tx.currency));
   if (tx?.storefront) details.push(tx.storefront);
   if (notification.data?.environment === 'Sandbox') details.push('Sandbox');
   return {

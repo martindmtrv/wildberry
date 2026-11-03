@@ -18,7 +18,11 @@ router.get('/',
 
             const result = await query(
                 `SELECT notification_uuid, notification_type, subtype, environment, bundle_id,
-                        transaction_id, product_id, received_at, forwarded_at, forward_error
+                        transaction_id, original_transaction_id, product_id, received_at, forwarded_at, forward_error,
+                        payload->'transaction'->>'price' AS price,
+                        payload->'transaction'->>'currency' AS currency,
+                        payload->'transaction'->>'storefront' AS storefront,
+                        payload->'transaction'->>'inAppOwnershipType' AS ownership
                  FROM apple_notifications
                  ORDER BY received_at DESC
                  LIMIT $1 OFFSET $2`,
@@ -35,6 +39,14 @@ router.get('/',
                     environment: row.environment,
                     bundleId: row.bundle_id,
                     transactionId: row.transaction_id,
+                    originalTransactionId: row.original_transaction_id,
+                    // Apple gives prices in thousandths of the currency unit
+                    price: row.price === null ? null : Number(row.price) / 1000,
+                    currency: row.currency,
+                    storefront: row.storefront,
+                    // PURCHASED, or FAMILY_SHARED for a family member's copy,
+                    // which is no charge
+                    ownership: row.ownership,
                     productId: row.product_id,
                     receivedAt: row.received_at,
                     forwardedAt: row.forwarded_at,

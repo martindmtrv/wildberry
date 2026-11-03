@@ -29,6 +29,12 @@ interface ReceivedNotification {
   subtype?: string;
   environment?: string;
   productId?: string;
+  transactionId?: string;
+  originalTransactionId?: string;
+  price?: number | null;
+  currency?: string;
+  storefront?: string;
+  ownership?: string;
   receivedAt: string;
   forwardedAt?: string;
   forwardError?: string;
@@ -40,6 +46,14 @@ const CATEGORY_LABELS: Record<string, string> = {
   cancellations: 'Cancellations, expirations and failed renewals',
   refunds: 'Refunds',
   other: 'Everything else (tests, price changes)',
+};
+
+const formatPrice = (price: number, currency: string) => {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(price);
+  } catch {
+    return `${price} ${currency}`;
+  }
 };
 
 export default function NotificationsPage() {
@@ -214,6 +228,8 @@ export default function NotificationsPage() {
                 <TableRow>
                   <TableHead>Type</TableHead>
                   <TableHead>Product</TableHead>
+                  <TableHead>Price</TableHead>
+                  <TableHead>Transaction ID</TableHead>
                   <TableHead>Environment</TableHead>
                   <TableHead>Received</TableHead>
                   <TableHead>Forwarded</TableHead>
@@ -222,13 +238,13 @@ export default function NotificationsPage() {
               <TableBody>
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center">
+                    <TableCell colSpan={7} className="text-center">
                       Loading...
                     </TableCell>
                   </TableRow>
                 ) : notifications.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center">
+                    <TableCell colSpan={7} className="text-center">
                       Nothing received yet. Use &quot;Request a Test Notification&quot; in App Store Connect to check the webhook.
                     </TableCell>
                   </TableRow>
@@ -242,6 +258,33 @@ export default function NotificationsPage() {
                         )}
                       </TableCell>
                       <TableCell>{notification.productId ?? '—'}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {notification.price != null && notification.currency ? (
+                          <>
+                            {formatPrice(notification.price, notification.currency)}
+                            <span className="block text-xs text-muted-foreground">
+                              {notification.currency}
+                              {notification.storefront && ` · ${notification.storefront}`}
+                            </span>
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs" title={`Notification ${notification.id}`}>
+                        {notification.transactionId ?? '—'}
+                        {notification.originalTransactionId &&
+                          notification.originalTransactionId !== notification.transactionId && (
+                            <span className="block text-muted-foreground">
+                              original {notification.originalTransactionId}
+                            </span>
+                          )}
+                        {notification.ownership === 'FAMILY_SHARED' && (
+                          <Badge variant="secondary" className="mt-1 font-sans">
+                            Family Sharing
+                          </Badge>
+                        )}
+                      </TableCell>
                       <TableCell>{notification.environment ?? '—'}</TableCell>
                       <TableCell>{new Date(notification.receivedAt).toLocaleString()}</TableCell>
                       <TableCell>
