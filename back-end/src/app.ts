@@ -18,6 +18,13 @@ process.on("uncaughtException", (e) => {
 
 const app = express();
 
+// Caddy sits in front of the API (for the Apple webhook) and sets
+// X-Forwarded-For. Trust that one hop, so req.ip and the rate limiter use the
+// address Caddy appended. A client can't spoof it, as it can't spoof that
+// last entry. The dashboard calls the API from 127.0.0.1 and doesn't send
+// the header.
+app.set("trust proxy", 1);
+
 // Rate limiting
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
