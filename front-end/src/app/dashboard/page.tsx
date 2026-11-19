@@ -10,6 +10,7 @@ import { useToast } from '@/hooks/use-toast';
 interface AnalyticsData {
   revenue: {
     total: number;
+    allTime: number;
     currency: string;
     data: Array<{ date: string; amount: number }>;
   };
@@ -52,6 +53,9 @@ export default function DashboardPage() {
 
   if (isLoading) return <div>Loading...</div>;
 
+  const money = (amount?: number) =>
+    new Intl.NumberFormat('en-US', { style: 'currency', currency: analytics?.revenue.currency || 'USD' }).format(amount ?? 0);
+
   return (
     <div className="flex-1 space-y-4">
       <h2 className="text-3xl font-bold tracking-tight">Dashboard</h2>
@@ -83,11 +87,8 @@ export default function DashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
-              {analytics?.revenue.total
-                ? new Intl.NumberFormat('en-US', { style: 'currency', currency: analytics.revenue.currency }).format(analytics.revenue.total)
-                : '$0'}
-            </div>
+            <div className="text-2xl font-bold">{money(analytics?.revenue.allTime)}</div>
+            <p className="text-xs text-muted-foreground">{money(analytics?.revenue.total)} in the last 30 days</p>
           </CardContent>
         </Card>
         <Card>

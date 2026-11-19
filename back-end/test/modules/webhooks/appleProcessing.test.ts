@@ -247,10 +247,17 @@ describe('Apple notification processing', () => {
     await sendLive('SUBSCRIBED', tx('8002'));
     const after = await figures();
     expect(after.revenue.total).toBeCloseTo(before.revenue.total + 2.99);
+    expect(after.revenue.allTime).toBeCloseTo(before.revenue.allTime + 2.99);
     expect(after.totalRevenue).toBeCloseTo(before.totalRevenue + 2.99);
     expect(after.mrr).toBeCloseTo(before.mrr + 2.99);
     expect(after.subscriptions.active).toBe(before.subscriptions.active + 1);
     expect((await getRecentSales(100)).map((sale) => sale.user.name)).toContain('apple:8002');
+
+    // A sale from before the range counts in the all-time total only
+    await sendLive('SUBSCRIBED', transaction({ transactionId: '8003', originalTransactionId: '8003', productId: 'com.example.app.env.monthly', purchaseDate: NOW - 60 * DAY, expiresDate: NOW - 30 * DAY }));
+    const older = await figures();
+    expect(older.revenue.total).toBeCloseTo(after.revenue.total);
+    expect(older.revenue.allTime).toBeCloseTo(after.revenue.allTime + 2.99);
   });
 
   it('accepts a TEST notification, which has no transaction', async () => {

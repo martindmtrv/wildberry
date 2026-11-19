@@ -140,7 +140,8 @@ export async function getRevenueMetrics(params: AnalyticsQuery): Promise<Revenue
 }
 
 export interface DashboardSummary {
-    revenue: { total: number; currency: string; data: { date: string; amount: number }[] };
+    /** total: net revenue in the range; allTime: net revenue ever */
+    revenue: { total: number; allTime: number; currency: string; data: { date: string; amount: number }[] };
     subscriptions: { active: number; canceled: number; total: number };
     apps: { total: number; active: number };
 }
@@ -166,6 +167,12 @@ export async function getDashboardSummary(params: DateRangeQuery): Promise<Dashb
          WHERE t.${LIVE}
          GROUP BY p.currency ORDER BY COUNT(*) DESC LIMIT 1`
     );
+    const allTimeResult = await query(
+        `SELECT COALESCE(SUM(CASE WHEN type != 'refund' THEN normalized_amount ELSE -normalized_amount END), 0) as net_revenue
+         FROM transactions
+         WHERE ${LIVE}${params.appId ? ' AND app_id = $1' : ''}`,
+        params.appId ? [params.appId] : []
+    );
     const subscriptionResult = await query(
         `SELECT
             COUNT(*) FILTER (WHERE status IN ('active', 'recovered')) as active,
@@ -181,6 +188,7 @@ export async function getDashboardSummary(params: DateRangeQuery): Promise<Dashb
     return {
         revenue: {
             total: revenue.reduce((sum, day) => sum + day.netRevenue, 0),
+            allTime: parseFloat(getRow(allTimeResult).net_revenue),
             currency: getRows(currencyResult)[0]?.currency || 'USD',
             data: revenue.map(day => ({ date: day.date, amount: day.netRevenue }))
         },
