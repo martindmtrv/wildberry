@@ -34,7 +34,8 @@ router.post('/', async (req, res) => {
     return res.status(401).json({ error: 'Invalid push authentication' });
   }
 
-  // A Pub/Sub message must be decodable; a malformed one is not redelivered
+  // A Pub/Sub message must be decodable. Pub/Sub redelivers a refused one too,
+  // until its retention runs out
   let message;
   try {
     message = parseGooglePush(req.body);
@@ -45,6 +46,15 @@ router.post('/', async (req, res) => {
 
   const event = toGoogleEvent(message.payload);
   if (!event) {
+    const review = message.payload.pendingRefundReviewNotification;
+    if (review && typeof review === 'object') {
+      // Wildberry can't answer it, but the developer has only a day to
+      Logger.warn(
+        `Google asks for a review of a chargeback of order ${review.orderId ?? '(unknown)'} for ` +
+          `${message.payload.packageName}; answer within 24 hours with the Play API's orders.reviewrefund`
+      );
+      return res.status(200).send();
+    }
     // A console test notification, or a kind we don't know yet; neither is
     // stored, and Pub/Sub stops retrying once we answer 200
     Logger.info(

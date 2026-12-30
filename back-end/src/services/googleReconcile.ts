@@ -7,9 +7,11 @@ import {
   endForgottenSubscription,
   fetchOneTimePurchase,
   fetchSubscription,
+  isGone,
   recordRefund,
+  refundTime,
 } from './googleSales';
-import { getVoidedPurchases, GoogleApiError } from './googleService';
+import { getOrder, getVoidedPurchases, GoogleApiError } from './googleService';
 
 /**
  * The pull side of Google Play support. Pub/Sub retries a notification, but
@@ -21,6 +23,8 @@ import { getVoidedPurchases, GoogleApiError } from './googleService';
 export interface ReconcileSummary {
   subscriptionsChecked: number;
   purchasesChecked: number;
+  /** Recorded sales whose order was looked up for a refund */
+  ordersChecked: number;
   /** Refunds that were not on record before */
   refundsRecorded: number;
   failures: number;
@@ -34,6 +38,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const REVIVABLE_MS = 120 * DAY_MS;
 /** How long a notification that led to no sale is worth asking about again */
 const UNAPPLIED_MS = 30 * DAY_MS;
+/** How long after a sale its order is still checked for a refund */
+const REFUNDABLE_MS = 60 * DAY_MS;
 /** Between requests, to stay clear of Google's quota */
 const DEFAULT_PAUSE_MS = 250;
 /** The credentials or the quota are the problem, so the next request would fail too */
@@ -79,6 +85,25 @@ async function oneTimeTokens(packageName: string): Promise<Array<{ token: string
 }
 
 /**
+ * Recent sales that counted for something and have no refund on record.
+ * Google's list of voided purchases leaves out a refund that let the customer
+ * keep the purchase, so only the order itself tells.
+ */
+async function refundableOrders(packageName: string): Promise<string[]> {
+  const result = await query(
+    `SELECT t.store_transaction_id AS id
+     FROM transactions t JOIN apps a ON a.id = t.app_id
+     WHERE a.bundle_id = $1 AND a.platform = 'android' AND t.type != 'refund'
+       AND t.environment = 'Production' AND t.amount > 0
+       AND t.store_transaction_id IS NOT NULL AND t.created_at > $2::timestamp
+       AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.store_transaction_id = 'refund:' || t.store_transaction_id)
+     ORDER BY t.created_at DESC`,
+    [packageName, ago(REFUNDABLE_MS)]
+  );
+  return result.rows.map((row: any) => row.id);
+}
+
+/**
  * Checks one Android app, one purchase at a time
  * @throws GoogleAuthError when Google gives no access token, as then nothing works
  */
@@ -86,7 +111,7 @@ export async function reconcilePackage(
   packageName: string,
   pauseMs: number = DEFAULT_PAUSE_MS
 ): Promise<ReconcileSummary> {
-  const summary: ReconcileSummary = { subscriptionsChecked: 0, purchasesChecked: 0, refundsRecorded: 0, failures: 0 };
+  const summary: ReconcileSummary = { subscriptionsChecked: 0, purchasesChecked: 0, ordersChecked: 0, refundsRecorded: 0, failures: 0 };
 
   /**
    * Runs one check. A failure is logged, without the purchase token, and
@@ -136,11 +161,12 @@ export async function reconcilePackage(
     if (!goOn) return summary;
   }
 
-  // Last, so that the sales they reverse are on record. Google lists 30 days.
+  // After the above, so that the sales they reverse are on record. Google lists 30 days.
   let voided: Awaited<ReturnType<typeof getVoidedPurchases>> = [];
-  await check('list of voided purchases', async () => {
+  const listed = await check('list of voided purchases', async () => {
     voided = await getVoidedPurchases(packageName);
   });
+  if (!listed) return summary;
   for (const { orderId, voidedQuantity, voidedTimeMillis } of voided) {
     // A quantity means only part of the order was refunded
     if (!orderId || voidedQuantity !== undefined) continue;
@@ -152,6 +178,24 @@ export async function reconcilePackage(
       summary.failures++;
       Logger.error(`Google reconciliation for ${packageName} could not record the refund of ${orderId}:`, error);
     }
+  }
+
+  // Last, as these are the most requests
+  for (const orderId of await refundableOrders(packageName)) {
+    const goOn = await check('recorded order', async () => {
+      try {
+        const order = await getOrder(orderId, packageName);
+        if (order.state === 'REFUNDED') {
+          const outcome = await transaction((client) => recordRefund(client, orderId, refundTime(order)));
+          if (outcome === 'recorded') summary.refundsRecorded++;
+        }
+      } catch (error: unknown) {
+        // An order Google doesn't have can't tell anything, now or later
+        if (!isGone(error)) throw error;
+      }
+      summary.ordersChecked++;
+    });
+    if (!goOn) return summary;
   }
 
   return summary;
@@ -190,8 +234,8 @@ export async function runGoogleReconciliation(pauseMs?: number): Promise<boolean
       try {
         const done = await reconcilePackage(packageName, pauseMs);
         Logger.info(
-          `Google reconciliation for ${packageName}: ${done.subscriptionsChecked} subscriptions and ` +
-            `${done.purchasesChecked} purchases checked, ${done.refundsRecorded} refunds recorded, ${done.failures} failed`
+          `Google reconciliation for ${packageName}: ${done.subscriptionsChecked} subscriptions, ` +
+            `${done.purchasesChecked} purchases and ${done.ordersChecked} orders checked, ${done.refundsRecorded} refunds recorded, ${done.failures} failed`
         );
       } catch (error: unknown) {
         if (error instanceof GoogleAuthError) {

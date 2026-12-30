@@ -524,9 +524,13 @@ async function recordSale(client: DbClient, sale: Sale): Promise<void> {
 
   // The refund's own notification may have come before the sale was known
   if (order?.state === 'REFUNDED') {
-    await recordRefund(client, orderId, new Date(order.lastEventTime ?? Date.now()));
+    await recordRefund(client, orderId, refundTime(order));
   }
 }
+
+/** When a refunded order was refunded */
+export const refundTime = (order: Order): Date =>
+  new Date(order.orderHistory?.refundEvent?.eventTime ?? order.lastEventTime ?? Date.now());
 
 /**
  * Takes back what an order's sale counted for, once.

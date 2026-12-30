@@ -1,6 +1,8 @@
-import { beforeAll, describe, expect, it } from 'bun:test';
+import { beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import request from 'supertest';
 import { parseGooglePush, verifyGooglePush } from '../../../src/utils/googleVerify';
+import * as googleVerify from '../../../src/utils/googleVerify';
+import Logger from '../../../src/utils/Logger';
 import { toGoogleEvent } from '../../../src/modules/webhooks/googleService';
 
 const WEBHOOK = '/api/v1/webhooks/google';
@@ -203,6 +205,34 @@ describe('Google webhook', () => {
       const response = await request(app).post(WEBHOOK).send(pushBody({}));
       expect(response.status).toBe(404);
       expect(response.body).toHaveProperty('error', 'Google Play webhooks are not enabled');
+    });
+
+    it('warns of a chargeback Google wants reviewed, without its token', async () => {
+      const { googleConfig } = await import('../../../src/config');
+      const saved = { ...googleConfig };
+      Object.assign(googleConfig, { serviceAccountJson: '{}', serviceAccountEmail: 'x@y.test' });
+      const verify = spyOn(googleVerify, 'verifyGooglePush').mockResolvedValue(true);
+      const warn = spyOn(Logger, 'warn');
+      try {
+        const response = await request(app).post(WEBHOOK).send(pushBody({
+          version: '1.0',
+          packageName: 'com.some.thing',
+          eventTimeMillis: '1503350156918',
+          pendingRefundReviewNotification: {
+            version: '1.0', pendingRefundToken: 'example-token', orderId: 'GPA.1234-5678-9012-34567', refundReason: 7,
+          },
+        }, 'review-1'));
+        expect(response.status).toBe(200);
+        expect(warn).toHaveBeenCalledTimes(1);
+        const message = String(warn.mock.calls[0][0]);
+        expect(message).toContain('GPA.1234-5678-9012-34567');
+        expect(message).toContain('com.some.thing');
+        expect(message).not.toContain('example-token');
+      } finally {
+        verify.mockRestore();
+        warn.mockRestore();
+        Object.assign(googleConfig, saved);
+      }
     });
 
     it('refuses a push with no bearer token even once configured', async () => {

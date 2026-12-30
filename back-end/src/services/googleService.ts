@@ -88,6 +88,7 @@ export interface Order {
   state?: string;
   createTime?: string;
   lastEventTime?: string;
+  orderHistory?: { refundEvent?: { eventTime?: string } };
   /** What the customer paid, after discounts and with tax */
   total?: Money;
   lineItems?: Array<{
@@ -234,7 +235,8 @@ export async function getOneTimeProduct(productId: string, packageName: string):
 
 /**
  * Every purchase Google has voided (refunded or charged back) for this
- * package in the last 30 days, the furthest back Google goes.
+ * package in the last 30 days, the furthest back Google goes. A refund that
+ * let the customer keep the purchase isn't among them.
  */
 export async function getVoidedPurchases(packageName: string): Promise<VoidedPurchase[]> {
   const purchases: VoidedPurchase[] = [];

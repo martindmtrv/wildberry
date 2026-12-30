@@ -220,6 +220,55 @@ describe('Google reconciliation', () => {
     expect((await sales()).map((sale) => sale.store_transaction_id)).toEqual(['GPA.rc_p1']);
   });
 
+  it('records refunds that let the customer keep the purchase, which Google does not list as voided', async () => {
+    buy('rc_k1');
+    order('GPA.rc_k1', usd(1, 990000000));
+    await storedPurchaseNotification('rc_k1', 'coins');
+    subscribe('rc_k2', { orderId: 'GPA.rc_k2..0' });
+    order('GPA.rc_k2', usd(9, 990000000), { created: NOW - 40 * DAY });
+    order('GPA.rc_k2..0', usd(9, 990000000), { created: NOW - 10 * DAY });
+    await notify(4, 'rc_k2', { time: NOW - 2 * DAY });
+    expect((await sweep()).refundsRecorded).toBe(0);
+
+    const refunded = NOW - 3 * HOUR;
+    order('GPA.rc_k1', usd(1, 990000000), {
+      state: 'REFUNDED', lastEventTime: at(NOW), orderHistory: { refundEvent: { eventTime: at(refunded) } },
+    });
+    // An older renewal's order, not the one the subscription names
+    order('GPA.rc_k2', usd(9, 990000000), { created: NOW - 40 * DAY, state: 'REFUNDED', lastEventTime: at(NOW) });
+    expect(await sweep()).toMatchObject({ ordersChecked: 3, refundsRecorded: 2, failures: 0 });
+    expect((await sales('refund')).map((r) => r.store_transaction_id).sort()).toEqual(['refund:GPA.rc_k1', 'refund:GPA.rc_k2']);
+    expect(await rows(
+      `SELECT 1 FROM transactions WHERE store_transaction_id = 'refund:GPA.rc_k1' AND created_at = $1::timestamp`,
+      [at(refunded)]
+    )).toHaveLength(1);
+    expect((await subscription('rc_k2')).status).toBe('active');
+
+    expect(await sweep()).toMatchObject({ ordersChecked: 1, refundsRecorded: 0 });
+  });
+
+  it('looks up only recent, paid, real orders for a refund, and carries on past one that is gone', async () => {
+    const buyFor = async (token: string, total: object, options = {}, purchase = {}) => {
+      buy(token, 'coins', purchase);
+      order(`GPA.${token}`, total, options);
+      await storedPurchaseNotification(token, 'coins');
+    };
+    await buyFor('rc_q1', usd(1), { created: NOW - 61 * DAY });
+    await buyFor('rc_q2', usd(0));
+    await buyFor('rc_q3', usd(1), {}, { purchaseType: 0 });
+    await buyFor('rc_q4', usd(1), { created: NOW - DAY, state: 'PARTIALLY_REFUNDED' });
+    await buyFor('rc_q5', usd(1));
+    await sweep();
+    expect(await sales()).toHaveLength(5);
+
+    delete play[`${BASE}/${pkg}/orders/GPA.rc_q5`];
+    get.mockClear();
+    expect(await sweep()).toMatchObject({ ordersChecked: 2, refundsRecorded: 0, failures: 0 });
+    expect(get.mock.calls.map((c: any[]) => c[0]).filter((url: string) => url.includes('/orders/'))).toEqual([
+      `${BASE}/${pkg}/orders/GPA.rc_q5`, `${BASE}/${pkg}/orders/GPA.rc_q4`,
+    ]);
+  });
+
   it('changes nothing when run twice, and does not ask about a finished purchase again', async () => {
     subscribe('rc_m6');
     order('GPA.rc_m6', usd(9, 990000000));
@@ -229,10 +278,10 @@ describe('Google reconciliation', () => {
     await storedPurchaseNotification('rc_m7', 'coins');
     voided(pkg, [{ orderId: 'GPA.rc_m6', voidedTimeMillis: String(NOW) }]);
 
-    expect(await sweep()).toEqual({ subscriptionsChecked: 1, purchasesChecked: 1, refundsRecorded: 1, failures: 0 });
+    expect(await sweep()).toEqual({ subscriptionsChecked: 1, purchasesChecked: 1, ordersChecked: 1, refundsRecorded: 1, failures: 0 });
     const before = await sales();
     expect(before).toHaveLength(3);
-    expect(await sweep()).toEqual({ subscriptionsChecked: 1, purchasesChecked: 0, refundsRecorded: 0, failures: 0 });
+    expect(await sweep()).toEqual({ subscriptionsChecked: 1, purchasesChecked: 0, ordersChecked: 1, refundsRecorded: 0, failures: 0 });
     expect(await sales()).toEqual(before);
   });
 
@@ -299,7 +348,7 @@ describe('Google reconciliation', () => {
 
   it('leaves alone a subscription that churned long ago', async () => {
     subscribe('rc_c1', { state: 'EXPIRED', renews: false, expires: NOW - 121 * DAY });
-    order('GPA.rc_c1', usd(9, 990000000));
+    order('GPA.rc_c1', usd(9, 990000000), { created: NOW - 151 * DAY });
     await notify(13, 'rc_c1', { time: NOW - 2 * DAY });
     expect((await subscription('rc_c1')).status).toBe('churned');
 
