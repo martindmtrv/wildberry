@@ -6,6 +6,8 @@ import { ApiResponse, App } from '../../types/api.types';
 
 const router = Router();
 
+const PLATFORMS: App['platform'][] = ['ios', 'android', 'web'];
+
 // List Apps
 router.get('/', 
     authenticateJWT,
@@ -52,6 +54,17 @@ router.post('/',
         entityType: 'app'
     }),
     async (req, res) => {
+        // Store notifications find their app by its platform, so a misspelled
+        // one would get a second app
+        if (!PLATFORMS.includes(req.body?.platform)) {
+            return res.status(400).json({
+                success: false,
+                error: {
+                    code: 'INVALID_PLATFORM',
+                    message: `platform must be one of ${PLATFORMS.join(', ')}`
+                }
+            });
+        }
         try {
             const app = await createApp(req.body);
             

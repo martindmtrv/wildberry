@@ -74,7 +74,7 @@ async function applyTransaction(client: DbClient, notification: VerifiedNotifica
 
   const appId = await id(
     `INSERT INTO apps (name, bundle_id, platform) VALUES ($1, $1, 'ios')
-     ON CONFLICT (bundle_id) DO UPDATE SET bundle_id = EXCLUDED.bundle_id
+     ON CONFLICT (bundle_id, platform) DO UPDATE SET bundle_id = EXCLUDED.bundle_id
      RETURNING id`,
     [bundleId]
   );

@@ -5,9 +5,10 @@ services:
     ports:
       # The dashboard. It forwards its API calls to the API inside the container.
       - "3001:3001"
-      # The API. Only the Apple webhook needs to be reachable from the
-      # internet: point the reverse proxy at /api/v1/webhooks/apple on this
-      # port and nothing else.
+      # The API. Only the store webhooks need to be reachable from the
+      # internet: point the reverse proxy at /api/v1/webhooks/apple, and at
+      # /api/v1/webhooks/google if you use Google Play, on this port and
+      # nothing else.
       - "3000:3000"
     env_file:
       - ./back-end/.env

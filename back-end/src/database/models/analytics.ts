@@ -1,4 +1,5 @@
-import { query } from '..';
+import { DbClient, query } from '..';
+import { reportingConfig } from '../../config';
 import { DateRangeQuery, AnalyticsQuery } from '../../types/api.types';
 import { getRow, getRows } from '../utils';
 
@@ -35,6 +36,17 @@ export interface SubscriptionMetrics {
 // nobody paid for, so no figure counts them. Rows from before the environment
 // was recorded have none and count as real.
 const LIVE = "environment IS DISTINCT FROM 'Sandbox'";
+
+/** The one currency the figures are in: the products' prices, which they sum, should be too */
+export async function getReportingCurrency(client: Pick<DbClient, 'query'> = { query }): Promise<string> {
+    if (reportingConfig.currency) return reportingConfig.currency;
+    const result = await client.query(
+        `SELECT p.currency FROM transactions t JOIN products p ON p.id = t.product_id
+         WHERE t.${LIVE}
+         GROUP BY p.currency ORDER BY COUNT(*) DESC, p.currency LIMIT 1`
+    );
+    return result.rows[0]?.currency || 'USD';
+}
 
 export async function getOverviewStats(params: DateRangeQuery): Promise<OverviewStats> {
     const { startDate, endDate, appId } = params;
@@ -161,12 +173,6 @@ export interface RecentSale {
 export async function getDashboardSummary(params: DateRangeQuery): Promise<DashboardSummary> {
     const revenue = await getRevenueMetrics(params);
 
-    // Revenue is in the currency the products are priced in
-    const currencyResult = await query(
-        `SELECT p.currency FROM transactions t JOIN products p ON p.id = t.product_id
-         WHERE t.${LIVE}
-         GROUP BY p.currency ORDER BY COUNT(*) DESC LIMIT 1`
-    );
     const allTimeResult = await query(
         `SELECT COALESCE(SUM(CASE WHEN type != 'refund' THEN normalized_amount ELSE -normalized_amount END), 0) as net_revenue
          FROM transactions
@@ -189,7 +195,7 @@ export async function getDashboardSummary(params: DateRangeQuery): Promise<Dashb
         revenue: {
             total: revenue.reduce((sum, day) => sum + day.netRevenue, 0),
             allTime: parseFloat(getRow(allTimeResult).net_revenue),
-            currency: getRows(currencyResult)[0]?.currency || 'USD',
+            currency: await getReportingCurrency(),
             data: revenue.map(day => ({ date: day.date, amount: day.netRevenue }))
         },
         subscriptions: {

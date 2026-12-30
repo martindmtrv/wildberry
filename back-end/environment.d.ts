@@ -26,6 +26,17 @@ declare global {
       // RevenueCat
       REVENUECAT_API_KEY: string;
       REVENUECAT_WEBHOOK_SECRET: string;
+
+      // Google Play (optional; absent leaves Google support dormant)
+      GOOGLE_SERVICE_ACCOUNT_JSON?: string;
+      REPORTING_CURRENCY?: string;
+      GOOGLE_PUBLISHER_SCOPE?: string;
+      /** The service account the Pub/Sub subscription signs push tokens with */
+      GOOGLE_PUSH_AUTH_EMAIL?: string;
+      /** The audience pushed OIDC tokens carry; read from config, never headers */
+      GOOGLE_PUSH_TOKEN_AUDIENCE?: string;
+      /** How often the reconciliation sweep runs; unset means manual only */
+      GOOGLE_RECONCILE_INTERVAL_MS?: string;
       
       // CORS
       CORS_ORIGIN: string;

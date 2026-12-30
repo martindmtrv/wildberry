@@ -174,7 +174,7 @@ export async function forwardNotification(notification: VerifiedNotification): P
     const names = await query(
       `SELECT a.name as app_name, p.name as product_name
        FROM apps a LEFT JOIN products p ON p.app_id = a.id AND p.store_product_id = $2
-       WHERE a.bundle_id = $1`,
+       WHERE a.bundle_id = $1 AND a.platform = 'ios'`,
       [notification.data?.bundleId ?? null, notification.transaction?.productId ?? null]
     );
     await sendApprise(settings, describeNotification(notification, names.rows[0]?.app_name, names.rows[0]?.product_name));
